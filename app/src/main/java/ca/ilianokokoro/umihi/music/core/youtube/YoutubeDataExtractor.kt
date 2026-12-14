@@ -1040,11 +1040,7 @@ object YoutubeDataExtractor {
                 }
 
                 val playlists = items.mapNotNull { item ->
-                    val renderer = item.safeObject()
-                        ?.get("musicTwoRowItemRenderer")
-                        ?.safeObject()
-                        ?: return@mapNotNull null
-                    parseMusicTwoRowItemRenderer(renderer)
+                    parsePlaylistItem(item)
                 }
                 if (playlists.isEmpty()) {
                     continue

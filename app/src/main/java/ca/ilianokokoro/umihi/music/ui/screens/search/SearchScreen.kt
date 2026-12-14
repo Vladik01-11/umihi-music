@@ -59,6 +59,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun SearchScreen(
     application: Application,
+    onOpenArtist: (artistId: String, artistName: String) -> Unit = { _, _ -> },
     searchViewModel: SearchViewModel = viewModel(
         factory = SearchViewModel.Factory(application = application)
     )
@@ -200,6 +201,7 @@ fun SearchScreenContent(
     modifier: Modifier = Modifier,
     onAddToPlaylist: (Song) -> Unit = {},
     currentSongId: String? = null,
+    onOpenArtist: (artistId: String, artistName: String) -> Unit = { _, _ -> },
 ) {
     Column(
         modifier = modifier
