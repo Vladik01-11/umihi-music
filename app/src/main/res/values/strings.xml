@@ -208,4 +208,8 @@
     <string name="github_setting_item_subtitle">View the source code, report issues, and give the repo a star if you enjoy it</string>
     <string name="song_unavailable_message">Song unavailable</string>
 
+    <string name="songs_label">Songs</string>
+    <string name="albums_label">Albums</string>
+    <string name="singles_label">Singles</string>
+    <string name="album_fallback">Album</string>
 </resources>

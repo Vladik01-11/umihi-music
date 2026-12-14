@@ -126,4 +126,3 @@ fun UmihiMusicTheme(
         content = content,
     )
 }
-

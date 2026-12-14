@@ -19,4 +19,3 @@ sealed class AddToPlaylistScreenState {
     data class Success(val options: List<AddToPlaylistOption>) : AddToPlaylistScreenState()
     data class Error(val exception: Exception) : AddToPlaylistScreenState()
 }
-

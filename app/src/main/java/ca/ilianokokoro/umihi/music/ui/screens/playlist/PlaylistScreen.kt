@@ -69,6 +69,7 @@ fun PlaylistScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     application: Application,
+    onOpenArtist: (artistId: String, artistName: String) -> Unit = { _, _ -> },
     playlistViewModel: PlaylistViewModel = viewModel(
         factory =
             PlaylistViewModel.Factory(
@@ -319,6 +320,9 @@ fun PlaylistScreen(
                                                 startMix = {
                                                     PlayerManager.requestPlayerOpen()
                                                     PlayerManager.playMix(song)
+                                                },
+                                                onArtistClick = song.artistId?.takeIf { it.isNotBlank() }?.let { artistId ->
+                                                    { onOpenArtist(artistId, song.artists) }
                                                 }
                                             )
                                         }

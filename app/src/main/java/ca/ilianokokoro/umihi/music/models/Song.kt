@@ -39,6 +39,9 @@ data class Song(
     val isExplicit: Boolean = false,
     val isLiked: Boolean? = null,
     val isAvailable: Boolean = true,
+    val artistId: String? = null,
+    val albumId: String? = null,
+    val albumTitle: String? = null,
 ) {
     @Ignore
     var setVideoId: String? = null
@@ -49,6 +52,9 @@ data class Song(
             extras.putString(Constants.ExoPlayer.SongMetadata.DURATION, duration)
             extras.putString(Constants.ExoPlayer.SongMetadata.UID, Uuid.random().toString())
             extras.putBoolean(Constants.ExoPlayer.SongMetadata.PLAYABLE, isAvailable)
+            extras.putString(Constants.ExoPlayer.SongMetadata.ARTIST_ID, artistId)
+            extras.putString(Constants.ExoPlayer.SongMetadata.ALBUM_ID, albumId)
+            extras.putString(Constants.ExoPlayer.SongMetadata.ALBUM_TITLE, albumTitle)
             if (isExplicit) {
                 extras.putLong(
                     MediaConstants.EXTRAS_KEY_IS_EXPLICIT,
@@ -73,6 +79,7 @@ data class Song(
                     MediaMetadata.Builder()
                         .setTitle(title)
                         .setArtist(artists)
+                        .setAlbumTitle(albumTitle)
                         .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
                         .setIsBrowsable(false)
                         .setIsPlayable(true)
@@ -162,5 +169,3 @@ data class Song(
     }
 
 }
-
-

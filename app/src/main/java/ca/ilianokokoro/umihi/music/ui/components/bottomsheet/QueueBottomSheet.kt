@@ -58,7 +58,8 @@ fun QueueBottomSheet(
     isMixLoading: Boolean,
     onToggleMix: () -> Unit,
     onStartMix: (Song) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenArtist: (artistId: String, artistName: String) -> Unit = { _, _ -> },
 ) {
     val hapticFeedback = LocalHapticFeedback.current
 
@@ -172,7 +173,10 @@ fun QueueBottomSheet(
                                         startIndex,
                                         mutableSongList.indexOf(song)
                                     )
-                                }
+                                },
+                                onArtistClick = song.artistId?.takeIf { it.isNotBlank() }?.let { artistId ->
+                                    { onOpenArtist(artistId, song.artists) }
+                                },
                             )
                         }
                     }

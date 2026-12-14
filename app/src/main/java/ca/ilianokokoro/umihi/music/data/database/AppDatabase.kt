@@ -5,6 +5,7 @@ import androidx.core.content.ContextCompat
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import ca.ilianokokoro.umihi.music.core.Constants
 import ca.ilianokokoro.umihi.music.core.events.DatabaseEvents
@@ -30,6 +31,12 @@ abstract class AppDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
+        private val MIGRATION_15_16 = Migration(15, 16) { db ->
+            db.execSQL("ALTER TABLE songs ADD COLUMN artistId TEXT DEFAULT NULL")
+            db.execSQL("ALTER TABLE songs ADD COLUMN albumId TEXT DEFAULT NULL")
+            db.execSQL("ALTER TABLE songs ADD COLUMN albumTitle TEXT DEFAULT NULL")
+        }
+
         fun getInstance(context: Context): AppDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: buildDatabase(context).also { INSTANCE = it }
@@ -47,6 +54,7 @@ abstract class AppDatabase : RoomDatabase() {
                 context.applicationContext,
                 AppDatabase::class.java, Constants.Database.NAME
             )
+                .addMigrations(MIGRATION_15_16)
                 .fallbackToDestructiveMigration(dropAllTables = true)
                 .addCallback(object : Callback() {
                     override fun onDestructiveMigration(db: SupportSQLiteDatabase) {

@@ -27,4 +27,3 @@ data class UmihiSettings(
 ) {
     val canTrack: Boolean get() = sendPlaybackData && !cookies.isEmpty()
 }
-

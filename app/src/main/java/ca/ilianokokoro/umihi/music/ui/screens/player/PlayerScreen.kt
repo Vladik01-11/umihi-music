@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -75,6 +76,8 @@ fun PlayerScreen(
     modifier: Modifier = Modifier,
     application: Application,
     onCollapse: () -> Unit,
+    onOpenArtist: (artistId: String, artistName: String) -> Unit = { _, _ -> },
+    onOpenAlbum: (albumId: String, albumTitle: String, albumThumbnailHref: String?) -> Unit = { _, _, _ -> },
     playerViewModel: PlayerViewModel = viewModel(
         factory =
             PlayerViewModel.Factory(application = application)
@@ -84,6 +87,26 @@ fun PlayerScreen(
     val context = LocalContext.current
     val orientation = LocalConfiguration.current.orientation
     val currentSong = uiState.queue.getOrNull(uiState.currentIndex)
+    val openArtist: (() -> Unit)? = currentSong?.let { song ->
+        song.artistId?.takeIf { it.isNotBlank() }?.let { artistId ->
+            {
+                onCollapse()
+                onOpenArtist(artistId, song.artists)
+            }
+        }
+    }
+    val openAlbum: (() -> Unit)? = currentSong?.let { song ->
+        song.albumId?.takeIf { it.isNotBlank() }?.let { albumId ->
+            {
+                onCollapse()
+                onOpenAlbum(
+                    albumId,
+                    song.albumTitle?.takeIf { it.isNotBlank() } ?: song.title,
+                    song.thumbnailHref
+                )
+            }
+        }
+    }
 
     val playbackProgress by playerViewModel.playbackProgress.collectAsState()
     var addToPlaylistSong by remember { mutableStateOf<Song?>(null) }
@@ -151,7 +174,9 @@ fun PlayerScreen(
                                     },
                                     onAddToPlaylist = {
                                         currentSong?.let { addToPlaylistSong = it }
-                                    }
+                                    },
+                                    onOpenArtist = openArtist,
+                                    onOpenAlbum = openAlbum,
                                 )
 
                                 PlayerControlsSection(
@@ -219,6 +244,8 @@ fun PlayerScreen(
                                 onAddToPlaylist = {
                                     currentSong?.let { addToPlaylistSong = it }
                                 },
+                                onOpenArtist = openArtist,
+                                onOpenAlbum = openAlbum,
                             )
 
                             PlayerControlsSection(
@@ -269,7 +296,12 @@ fun PlayerScreen(
             isMixActive = uiState.isMixActive,
             isMixLoading = uiState.isMixLoading,
             onToggleMix = playerViewModel::toggleMix,
-            onStartMix = { song -> PlayerManager.playMix(song) }
+            onStartMix = { song -> PlayerManager.playMix(song) },
+            onOpenArtist = { artistId, artistName ->
+                playerViewModel.setQueueVisibility(false)
+                onCollapse()
+                onOpenArtist(artistId, artistName)
+            }
         )
     } else if (uiState.isSleepTimerModalShown) {
         SleepTimerBottomSheet(
@@ -373,10 +405,14 @@ fun SongInfo(
     onToggleLike: () -> Unit = {},
     onShare: () -> Unit = {},
     onAddToPlaylist: () -> Unit = {},
+    onOpenArtist: (() -> Unit)? = null,
+    onOpenAlbum: (() -> Unit)? = null,
 ) {
     val haptic = LocalHapticFeedback.current
     val actionButtonInteractionSources =
         List(3) { ComposeHelper.rememberInteractionSource() }
+    val hasArtistLink = onOpenArtist != null && !song?.artistId.isNullOrBlank()
+    val hasAlbumLink = onOpenAlbum != null && !song?.albumId.isNullOrBlank()
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -404,11 +440,45 @@ fun SongInfo(
             Text(
                 text = song?.artists ?: "",
                 style = MaterialTheme.typography.bodyMedium.copy(
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (hasArtistLink) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                     fontWeight = FontWeight.Bold
                 ),
-                modifier = Modifier.basicMarquee()
+                modifier = Modifier
+                    .basicMarquee()
+                    .then(
+                        if (hasArtistLink) {
+                            Modifier.clickable { onOpenArtist?.invoke() }
+                        } else {
+                            Modifier
+                        }
+                    )
             )
+            val albumLabel = song?.albumTitle?.takeIf { it.isNotBlank() }
+            if (hasAlbumLink || albumLabel != null) {
+                Text(
+                    text = albumLabel ?: stringResource(R.string.album_fallback),
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        color = if (hasAlbumLink) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    ),
+                    modifier = Modifier
+                        .basicMarquee()
+                        .then(
+                            if (hasAlbumLink) {
+                                Modifier.clickable { onOpenAlbum?.invoke() }
+                            } else {
+                                Modifier
+                            }
+                        )
+                )
+            }
         }
 
         Box(modifier = Modifier.padding(start = 8.dp)) {

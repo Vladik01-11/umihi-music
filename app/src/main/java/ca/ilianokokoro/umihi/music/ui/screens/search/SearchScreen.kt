@@ -178,6 +178,7 @@ fun SearchScreen(
             isLoggedIn = isLoggedIn,
             currentSongId = currentSongId,
             onAddToPlaylist = { addToPlaylistSong = it },
+            onOpenArtist = onOpenArtist,
             modifier = Modifier.padding(paddingValues),
         )
     }
@@ -264,6 +265,9 @@ fun SearchScreenContent(
                                 startMix = {
                                     PlayerManager.requestPlayerOpen()
                                     PlayerManager.playMix(song)
+                                },
+                                onArtistClick = song.artistId?.takeIf { it.isNotBlank() }?.let { artistId ->
+                                    { onOpenArtist(artistId, song.artists) }
                                 }
                             )
                         }

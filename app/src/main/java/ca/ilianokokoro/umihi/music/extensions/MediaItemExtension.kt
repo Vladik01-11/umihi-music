@@ -28,6 +28,10 @@ fun MediaItem?.toSong(): Song {
         duration = extras?.getString(Constants.ExoPlayer.SongMetadata.DURATION).toStringOrEmpty(),
         isExplicit = extras?.getLong(MediaConstants.EXTRAS_KEY_IS_EXPLICIT) == MediaConstants.EXTRAS_VALUE_ATTRIBUTE_PRESENT,
         isLiked = this?.mediaMetadata?.isLiked,
-        isAvailable = isAvailable
+        isAvailable = isAvailable,
+        artistId = extras?.getString(Constants.ExoPlayer.SongMetadata.ARTIST_ID)?.takeIf { it.isNotBlank() },
+        albumId = extras?.getString(Constants.ExoPlayer.SongMetadata.ALBUM_ID)?.takeIf { it.isNotBlank() },
+        albumTitle = extras?.getString(Constants.ExoPlayer.SongMetadata.ALBUM_TITLE)?.takeIf { it.isNotBlank() }
+            ?: this?.mediaMetadata?.albumTitle?.toString()?.takeIf { it.isNotBlank() },
     )
 }

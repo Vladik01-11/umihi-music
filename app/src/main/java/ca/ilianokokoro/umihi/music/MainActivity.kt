@@ -36,7 +36,11 @@ import ca.ilianokokoro.umihi.music.data.repositories.SongRepository
 import ca.ilianokokoro.umihi.music.models.enums.ThemeMode
 import ca.ilianokokoro.umihi.music.ui.components.dialog.DatabaseDestructionDialog
 import ca.ilianokokoro.umihi.music.ui.components.dialog.UpdateDialog
+import ca.ilianokokoro.umihi.music.models.PlaylistInfo
+import ca.ilianokokoro.umihi.music.ui.navigation.ArtistScreenKey
+import ca.ilianokokoro.umihi.music.ui.navigation.ExternalNavigation
 import ca.ilianokokoro.umihi.music.ui.navigation.NavigationRoot
+import ca.ilianokokoro.umihi.music.ui.navigation.PlaylistScreenKey
 import ca.ilianokokoro.umihi.music.ui.theme.UmihiMusicTheme
 import cat.ereza.customactivityoncrash.config.CaocConfig
 import kotlinx.coroutines.flow.first
@@ -170,10 +174,8 @@ class MainActivity : ComponentActivity() {
         )
 
         val url = urlRegex.find(text)?.value ?: return
-
-        val videoId = YoutubeDataExtractor.extractYouTubeVideoId(url) ?: return
-
-        playVideoFromId(videoId)
+        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return
+        handleYoutubeUri(uri)
     }
 
     private fun handleViewIntent(intent: Intent?) {
@@ -181,8 +183,66 @@ class MainActivity : ComponentActivity() {
             return
         }
         val data: Uri = intent.data ?: return
+        handleYoutubeUri(data)
+    }
 
-        val videoId = YoutubeDataExtractor.extractYouTubeVideoId(data.toString()) ?: return
+    private fun handleYoutubeUri(uri: Uri) {
+        val url = uri.toString()
+        val segments = uri.pathSegments
+
+        // Artist channel link: /channel/{id}
+        if (segments.size >= 2 && segments[0].equals("channel", ignoreCase = true)) {
+            val artistId = segments[1]
+            if (artistId.isNotBlank()) {
+                ExternalNavigation.navigate(ArtistScreenKey(artistId = artistId))
+                return
+            }
+        }
+
+        // Browse link: /browse/{id} (artist or album)
+        if (segments.size >= 2 && segments[0].equals("browse", ignoreCase = true)) {
+            val browseId = segments[1]
+            if (browseId.isNotBlank()) {
+                when {
+                    browseId.startsWith("UC") -> {
+                        ExternalNavigation.navigate(ArtistScreenKey(artistId = browseId))
+                    }
+
+                    browseId.startsWith("MPREb") -> {
+                        ExternalNavigation.navigate(
+                            PlaylistScreenKey(
+                                playlistInfo = PlaylistInfo(id = browseId, title = "")
+                            )
+                        )
+                    }
+
+                    else -> {
+                        ExternalNavigation.navigate(
+                            PlaylistScreenKey(
+                                playlistInfo = PlaylistInfo(id = browseId, title = "")
+                            )
+                        )
+                    }
+                }
+                return
+            }
+        }
+
+        // Playlist/album link: /playlist?list={id}
+        if (segments.isNotEmpty() && segments[0].equals("playlist", ignoreCase = true)) {
+            val playlistId = uri.getQueryParameter("list")
+            if (!playlistId.isNullOrBlank()) {
+                ExternalNavigation.navigate(
+                    PlaylistScreenKey(
+                        playlistInfo = PlaylistInfo(id = playlistId, title = "")
+                    )
+                )
+                return
+            }
+        }
+
+        // Fallback: video link
+        val videoId = YoutubeDataExtractor.extractYouTubeVideoId(url) ?: return
         playVideoFromId(videoId)
     }
 

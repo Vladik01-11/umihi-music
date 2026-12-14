@@ -48,6 +48,7 @@ fun SongListItem(
     removeFromPlaylist: (() -> Unit)? = null,
     isCurrentSong: Boolean = false,
     startMix: () -> Unit,
+    onArtistClick: (() -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
 
@@ -127,7 +128,7 @@ fun SongListItem(
             )
         },
         supportingContent = {
-            SongSubtitle(song)
+            SongSubtitle(song = song, onArtistClick = onArtistClick)
         },
         colors = if (isCurrentSong) {
             ListItemDefaults.colors(

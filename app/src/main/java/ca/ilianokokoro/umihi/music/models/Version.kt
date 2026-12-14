@@ -16,4 +16,3 @@ data class Version(
     val isBeta: Boolean
         get() = name.contains(".")
 }
-

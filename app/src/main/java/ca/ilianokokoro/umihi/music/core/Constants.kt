@@ -111,7 +111,7 @@ object Constants {
 
     object Database {
         const val NAME = "umihi-music"
-        const val VERSION = 15
+        const val VERSION = 16
         const val SONGS_TABLE = "songs"
         const val PLAYLISTS_TABLE = "playlists"
         const val VERSIONS_TABLE = "versions"
@@ -199,6 +199,9 @@ object Constants {
             const val DURATION = "duration"
             const val UID = "uid"
             const val PLAYABLE = "playable"
+            const val ARTIST_ID = "artist_id"
+            const val ALBUM_ID = "album_id"
+            const val ALBUM_TITLE = "album_title"
         }
     }
 

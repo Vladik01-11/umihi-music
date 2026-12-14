@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -43,8 +44,10 @@ import ca.ilianokokoro.umihi.music.R
 import ca.ilianokokoro.umihi.music.core.Constants
 import ca.ilianokokoro.umihi.music.core.helpers.LogHelper.printe
 import ca.ilianokokoro.umihi.music.core.managers.PlayerManager
+import ca.ilianokokoro.umihi.music.models.PlaylistInfo
 import ca.ilianokokoro.umihi.music.ui.components.miniplayer.ExpandablePlayer
 import ca.ilianokokoro.umihi.music.ui.navigation.viewmodels.SharedViewModel
+import ca.ilianokokoro.umihi.music.ui.screens.artist.ArtistScreen
 import ca.ilianokokoro.umihi.music.ui.screens.auth.AuthScreen
 import ca.ilianokokoro.umihi.music.ui.screens.home.HomeScreen
 import ca.ilianokokoro.umihi.music.ui.screens.playlist.PlaylistScreen
@@ -62,6 +65,58 @@ fun NavigationRoot(modifier: Modifier = Modifier) {
 
     var bottomBarHeightPixels by remember { mutableIntStateOf(0) }
     val bottomBarHeightDp = with(LocalDensity.current) { bottomBarHeightPixels.toDp() }
+
+    val openArtist: (artistId: String, artistName: String, artistThumbnailHref: String?) -> Unit =
+        { id, name, thumb ->
+            if (id.isNotBlank()) {
+                val last = backStack.lastOrNull()
+                val alreadyOpen = last is ArtistScreenKey && last.artistId == id
+                if (!alreadyOpen) {
+                    backStack.add(
+                        ArtistScreenKey(
+                            artistId = id,
+                            artistName = name,
+                            artistThumbnailHref = thumb
+                        )
+                    )
+                }
+            }
+        }
+
+    val openAlbum: (albumId: String, albumTitle: String, albumThumbnailHref: String?) -> Unit =
+        { id, title, thumb ->
+            if (id.isNotBlank()) {
+                val last = backStack.lastOrNull()
+                val alreadyOpen = last is PlaylistScreenKey && last.playlistInfo.id == id
+                if (!alreadyOpen) {
+                    backStack.add(
+                        PlaylistScreenKey(
+                            playlistInfo = PlaylistInfo(
+                                id = id,
+                                title = title,
+                                coverHref = thumb.orEmpty()
+                            )
+                        )
+                    )
+                }
+            }
+        }
+
+    LaunchedEffect(Unit) {
+        ExternalNavigation.events.collect { key ->
+            val last = backStack.lastOrNull()
+            val duplicate = when {
+                key is ArtistScreenKey && last is ArtistScreenKey -> last.artistId == key.artistId
+                key is PlaylistScreenKey && last is PlaylistScreenKey ->
+                    last.playlistInfo.id == key.playlistInfo.id
+
+                else -> false
+            }
+            if (!duplicate) {
+                backStack.add(key)
+            }
+        }
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -163,6 +218,25 @@ fun NavigationRoot(modifier: Modifier = Modifier) {
                                 sharedViewModel = sharedViewModel,
                                 playlistInfo = key.playlistInfo,
                                 onBack = backStack::safePop,
+                                onOpenArtist = { artistId, artistName ->
+                                    openArtist(artistId, artistName, null)
+                                },
+                                application = app
+                            )
+                        }
+
+                        is ArtistScreenKey -> NavEntry(key) {
+                            ArtistScreen(
+                                artistId = key.artistId,
+                                artistName = key.artistName,
+                                artistThumbnailHref = key.artistThumbnailHref,
+                                onBack = backStack::safePop,
+                                onOpenAlbum = { albumId, albumTitle, albumThumbnailHref ->
+                                    openAlbum(albumId, albumTitle, albumThumbnailHref)
+                                },
+                                onOpenArtist = { artistId, artistName, thumb ->
+                                    openArtist(artistId, artistName, thumb)
+                                },
                                 application = app
                             )
                         }
@@ -178,6 +252,9 @@ fun NavigationRoot(modifier: Modifier = Modifier) {
                         is SearchScreenKey -> NavEntry(key) {
                             SearchScreen(
                                 application = app,
+                                onOpenArtist = { artistId, artistName ->
+                                    openArtist(artistId, artistName, null)
+                                },
                             )
                         }
 
@@ -195,6 +272,12 @@ fun NavigationRoot(modifier: Modifier = Modifier) {
                 onClose = PlayerManager::clearQueue,
                 bottomPadding = miniPlayerBottomPadding,
                 application = app,
+                onOpenArtist = { artistId, artistName ->
+                    openArtist(artistId, artistName, null)
+                },
+                onOpenAlbum = { albumId, albumTitle, albumThumbnailHref ->
+                    openAlbum(albumId, albumTitle, albumThumbnailHref)
+                },
             ) {
                 AnimatedVisibility(
                     visible = screenConfig.showBottomBar,

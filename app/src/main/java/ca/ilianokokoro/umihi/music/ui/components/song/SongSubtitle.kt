@@ -4,15 +4,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ca.ilianokokoro.umihi.music.R
@@ -54,13 +59,30 @@ private val songInlineContent = mapOf(
 )
 
 @Composable
-fun SongSubtitle(song: Song, modifier: Modifier = Modifier) {
+fun SongSubtitle(
+    song: Song,
+    modifier: Modifier = Modifier,
+    onArtistClick: (() -> Unit)? = null,
+) {
     val dot = stringResource(R.string.dot)
-
-    val text = "${song.artists} $dot ${song.duration}"
+    val artistText = song.artists
+    val durationText = song.duration
     val isDownloaded = song.downloaded
     val isExplicit = song.isExplicit
-    val label = remember(text, isDownloaded, isExplicit) {
+    val artistColor = if (onArtistClick != null) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    val label = remember(
+        artistText,
+        durationText,
+        isDownloaded,
+        isExplicit,
+        onArtistClick,
+        artistColor
+    ) {
         buildAnnotatedString {
             if (isDownloaded) {
                 appendInlineContent(DOWNLOADED_ID)
@@ -70,7 +92,22 @@ fun SongSubtitle(song: Song, modifier: Modifier = Modifier) {
                 appendInlineContent(EXPLICIT_ID)
                 append(" ")
             }
-            append(text)
+
+            if (onArtistClick != null && artistText.isNotBlank()) {
+                withLink(
+                    LinkAnnotation.Clickable(
+                        tag = "artist",
+                        styles = TextLinkStyles(style = SpanStyle(color = artistColor)),
+                        linkInteractionListener = { _ -> onArtistClick() }
+                    )
+                ) {
+                    append(artistText)
+                }
+            } else {
+                append(artistText)
+            }
+
+            append(" $dot $durationText")
         }
     }
 

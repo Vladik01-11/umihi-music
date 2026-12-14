@@ -21,6 +21,13 @@ data class PlaylistScreenKey(val playlistInfo: PlaylistInfo) : NavKey
 @Serializable
 data object AuthScreenKey : NavKey
 
+@Serializable
+data class ArtistScreenKey(
+    val artistId: String,
+    val artistName: String = "",
+    val artistThumbnailHref: String? = null,
+) : NavKey
+
 
 data class ScreenUiConfig(
     val showBottomBar: Boolean = true,
@@ -49,6 +56,10 @@ fun rememberScreenUiConfig(current: NavKey): ScreenUiConfig {
                 showBottomBar = false
             )
 
+            is ArtistScreenKey -> ScreenUiConfig(
+                showBottomBar = false
+            )
+
             AuthScreenKey -> ScreenUiConfig(
                 showBottomBar = false,
                 showMiniPlayer = false
@@ -58,4 +69,3 @@ fun rememberScreenUiConfig(current: NavKey): ScreenUiConfig {
         }
     }
 }
-

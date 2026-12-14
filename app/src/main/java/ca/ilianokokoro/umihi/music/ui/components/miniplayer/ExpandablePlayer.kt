@@ -87,6 +87,8 @@ fun ExpandablePlayer(
     bottomPadding: Dp,
     application: Application,
     onClose: () -> Unit,
+    onOpenArtist: (artistId: String, artistName: String) -> Unit = { _, _ -> },
+    onOpenAlbum: (albumId: String, albumTitle: String, albumThumbnailHref: String?) -> Unit = { _, _, _ -> },
     bottomBar: @Composable () -> Unit = {},
 ) {
 
@@ -289,6 +291,8 @@ fun ExpandablePlayer(
                         PlayerScreen(
                             application = application,
                             onCollapse = { settle(PlayerAnchor.Collapsed, collapseSpec) },
+                            onOpenArtist = onOpenArtist,
+                            onOpenAlbum = onOpenAlbum,
                         )
                     }
 

@@ -44,7 +44,8 @@ fun QueueSongListItem(
     startMix: () -> Unit,
     scope: ReorderableCollectionItemScope? = null,
     onDragStarted: () -> Unit = {},
-    onDragStopped: () -> Unit = {}
+    onDragStopped: () -> Unit = {},
+    onArtistClick: (() -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
 
@@ -120,7 +121,7 @@ fun QueueSongListItem(
             }
         },
         supportingContent = {
-            SongSubtitle(song)
+            SongSubtitle(song = song, onArtistClick = onArtistClick)
         },
         colors = if (isCurrentSong) {
             ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)

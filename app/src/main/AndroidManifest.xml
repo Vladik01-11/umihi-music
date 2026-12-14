@@ -62,6 +62,9 @@
                 <data android:pathPrefix="/watch" />
                 <data android:pathPrefix="/v/" />
                 <data android:pathPrefix="/embed/" />
+                <data android:pathPrefix="/channel/" />
+                <data android:pathPrefix="/playlist" />
+                <data android:pathPrefix="/browse/" />
             </intent-filter>
         </activity>
 

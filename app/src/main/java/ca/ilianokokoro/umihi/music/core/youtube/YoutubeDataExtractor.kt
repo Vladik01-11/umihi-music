@@ -14,6 +14,7 @@ import ca.ilianokokoro.umihi.music.data.database.AppDatabase
 import ca.ilianokokoro.umihi.music.extensions.getClientName
 import ca.ilianokokoro.umihi.music.extensions.toTimeString
 import ca.ilianokokoro.umihi.music.models.AddToPlaylistOption
+import ca.ilianokokoro.umihi.music.models.ArtistPage
 import ca.ilianokokoro.umihi.music.models.PlaylistInfo
 import ca.ilianokokoro.umihi.music.models.PlaylistType
 import ca.ilianokokoro.umihi.music.models.Song
@@ -78,8 +79,100 @@ object YoutubeDataExtractor {
         return ""
     }
 
+    private data class SongColumnMeta(
+        val text: String = "",
+        val artistId: String? = null,
+        val albumId: String? = null,
+        val albumTitle: String? = null,
+    )
+
     fun getSongInfo(songMap: JsonElement, songInfoIndex: SongInfoType): String {
-        return songMap.safeObject()
+        return extractSongColumnMeta(songMap, songInfoIndex).text
+    }
+
+    private fun extractMetaFromRuns(
+        runs: List<JsonElement>?,
+        takeTextBeforeBullet: Boolean = true
+    ): SongColumnMeta {
+        if (runs.isNullOrEmpty()) return SongColumnMeta()
+
+        val texts = runs.mapNotNull { run ->
+            run.safeObject()?.get("text")?.jsonPrimitive?.contentOrNull
+        }
+
+        val text = if (takeTextBeforeBullet) {
+            texts.takeWhile { !it.contains(" • ") }.joinToString("")
+        } else {
+            texts.joinToString("")
+        }
+
+        var artistId: String? = null
+        var albumId: String? = null
+        var albumTitle: String? = null
+        var seenBullet = false
+
+        for (run in runs) {
+            val runObj = run.safeObject() ?: continue
+            val runText = runObj["text"]?.jsonPrimitive?.contentOrNull ?: continue
+            if (runText.contains(" • ")) {
+                seenBullet = true
+                continue
+            }
+
+            val browseEndpoint = runObj["navigationEndpoint"]
+                ?.safeObject()
+                ?.get("browseEndpoint")
+                ?.safeObject()
+            val browseId = browseEndpoint
+                ?.get("browseId")
+                ?.jsonPrimitive
+                ?.contentOrNull
+
+            val pageType = browseEndpoint
+                ?.get("browseEndpointContextSupportedConfigs")
+                ?.safeObject()
+                ?.get("browseEndpointContextMusicConfig")
+                ?.safeObject()
+                ?.get("pageType")
+                ?.jsonPrimitive
+                ?.contentOrNull
+
+            if (browseId.isNullOrBlank()) continue
+
+            if (!seenBullet) {
+                if (artistId == null && (
+                            pageType == "MUSIC_PAGE_TYPE_ARTIST" ||
+                            pageType == "MUSIC_PAGE_TYPE_USER_CHANNEL" ||
+                            browseId.startsWith("UC")
+                            )
+                ) {
+                    artistId = browseId
+                }
+            } else {
+                if (albumId == null && (
+                            pageType == "MUSIC_PAGE_TYPE_ALBUM" ||
+                            browseId.startsWith("MPREb")
+                            )
+                ) {
+                    albumId = browseId
+                    albumTitle = runText
+                }
+            }
+        }
+
+        return SongColumnMeta(
+            text = text,
+            artistId = artistId,
+            albumId = albumId,
+            albumTitle = albumTitle,
+        )
+    }
+
+    private fun extractSongColumnMeta(
+        songMap: JsonElement,
+        songInfoIndex: SongInfoType
+    ): SongColumnMeta {
+        val runs = songMap.safeObject()
             ?.get("flexColumns")
             ?.safeArray()
             ?.getOrNull(songInfoIndex.index)
@@ -90,24 +183,43 @@ object YoutubeDataExtractor {
             ?.safeObject()
             ?.get("runs")
             ?.safeArray()
-            ?.mapNotNull { run ->
-                run.safeObject()
-                    ?.get("text")
-                    ?.jsonPrimitive
-                    ?.contentOrNull
-            }
-            ?.let { runs ->
-                when (songInfoIndex) {
-                    SongInfoType.TITLE ->
-                        runs.joinToString("")
 
-                    SongInfoType.ARTISTS ->
-                        runs
-                            .takeWhile { !it.contains(" • ") }
-                            .joinToString("")
-                }
-            }
-            ?: ""
+        val base = extractMetaFromRuns(
+            runs = runs,
+            takeTextBeforeBullet = songInfoIndex == SongInfoType.ARTISTS
+        )
+
+        if (songInfoIndex == SongInfoType.TITLE) {
+            val titleText = runs?.mapNotNull { run ->
+                run.safeObject()?.get("text")?.jsonPrimitive?.contentOrNull
+            }?.joinToString("").orEmpty()
+            return base.copy(text = titleText)
+        }
+
+        if (songInfoIndex != SongInfoType.ARTISTS || base.albumId != null) {
+            return base
+        }
+
+        // Fallback: sometimes album is in a third flex column.
+        val albumColumnRuns = songMap.safeObject()
+            ?.get("flexColumns")
+            ?.safeArray()
+            ?.getOrNull(2)
+            ?.safeObject()
+            ?.get("musicResponsiveListItemFlexColumnRenderer")
+            ?.safeObject()
+            ?.get("text")
+            ?.safeObject()
+            ?.get("runs")
+            ?.safeArray()
+            ?: return base
+
+        val albumMeta = extractMetaFromRuns(albumColumnRuns, takeTextBeforeBullet = false)
+        return if (albumMeta.albumId != null) {
+            base.copy(albumId = albumMeta.albumId, albumTitle = albumMeta.albumTitle)
+        } else {
+            base
+        }
     }
 
     suspend fun extractPlaylists(
@@ -794,14 +906,22 @@ object YoutubeDataExtractor {
                 }
                 ?.joinToString("")
                 .orEmpty()
-            val artists = renderer["longBylineText"]?.safeObject()
+
+            val bylineRuns = renderer["longBylineText"]?.safeObject()
                 ?.get("runs")?.safeArray()
-                ?.mapNotNull { run ->
-                    run.safeObject()?.get("text")?.jsonPrimitive?.contentOrNull
-                }
-                ?.joinToString("")
-                ?.substringBefore(" • ")
-                .orEmpty()
+                ?: renderer["shortBylineText"]?.safeObject()
+                    ?.get("runs")?.safeArray()
+            val artistMeta = extractMetaFromRuns(bylineRuns)
+            val artists = artistMeta.text.ifBlank {
+                bylineRuns
+                    ?.mapNotNull { run ->
+                        run.safeObject()?.get("text")?.jsonPrimitive?.contentOrNull
+                    }
+                    ?.joinToString("")
+                    ?.substringBefore(" • ")
+                    .orEmpty()
+            }
+
             val duration = renderer["lengthText"]?.safeObject()
                 ?.get("runs")?.safeArray()
                 ?.firstOrNull()
@@ -817,7 +937,10 @@ object YoutubeDataExtractor {
                 artists = artists,
                 duration = duration,
                 thumbnailHref = getBestThumbnailUrl(renderer["thumbnail"]),
-                isAvailable = renderer["unplayableText"] == null
+                isAvailable = renderer["unplayableText"] == null,
+                artistId = artistMeta.artistId,
+                albumId = artistMeta.albumId,
+                albumTitle = artistMeta.albumTitle,
             )
         }
     }
@@ -831,6 +954,130 @@ object YoutubeDataExtractor {
             }
     }
 
+
+    fun extractArtistPage(jsonString: String, artistId: String): ArtistPage {
+        val json = Json.parseToJsonElement(jsonString).jsonObject
+
+        val header = json["header"]?.safeObject()
+        val immersive = header?.get("musicImmersiveHeaderRenderer")?.safeObject()
+        val visual = header?.get("musicVisualHeaderRenderer")?.safeObject()
+        val headerRenderer = immersive ?: visual
+
+        val name = headerRenderer?.get("title")?.safeObject()
+            ?.get("runs")?.safeArray()
+            ?.firstOrNull()?.safeObject()
+            ?.get("text")?.jsonPrimitive?.contentOrNull
+            ?: ""
+
+        val thumbnailHref = getBestThumbnailUrl(
+            headerRenderer?.get("thumbnail")
+                ?: headerRenderer?.get("foregroundThumbnail")
+        )
+
+        val sectionList = json["contents"]?.safeObject()
+            ?.get("singleColumnBrowseResultsRenderer")?.safeObject()
+            ?.get("tabs")?.safeArray()
+            ?.firstOrNull()?.safeObject()
+            ?.get("tabRenderer")?.safeObject()
+            ?.get("content")?.safeObject()
+            ?.get("sectionListRenderer")?.safeObject()
+            ?.get("contents")?.safeArray()
+            ?: return ArtistPage(id = artistId, name = name, thumbnailHref = thumbnailHref)
+
+        val songs = mutableListOf<Song>()
+        val albums = mutableListOf<PlaylistInfo>()
+        val singles = mutableListOf<PlaylistInfo>()
+
+        for (section in sectionList) {
+            val sectionObj = section.safeObject() ?: continue
+
+            val shelf = sectionObj["musicShelfRenderer"]?.safeObject()
+            if (shelf != null) {
+                val shelfContents = shelf["contents"]?.safeArray()
+                if (shelfContents != null) {
+                    for (item in shelfContents) {
+                        val song = extractSong(item) ?: continue
+                        val enriched = if (song.artistId == null) {
+                            song.copy(artistId = artistId)
+                        } else {
+                            song
+                        }
+                        songs.add(enriched)
+                    }
+                }
+                continue
+            }
+
+            val carousel = sectionObj["musicCarouselShelfRenderer"]?.safeObject()
+            if (carousel != null) {
+                val sectionTitle = carousel["header"]
+                    ?.safeObject()?.get("musicCarouselShelfBasicHeaderRenderer")
+                    ?.safeObject()?.get("title")
+                    ?.safeObject()?.get("runs")
+                    ?.safeArray()?.firstOrNull()
+                    ?.safeObject()?.get("text")
+                    ?.jsonPrimitive?.contentOrNull
+                    ?.lowercase()
+                    ?: ""
+
+                val items = carousel["contents"]?.safeArray() ?: continue
+
+                // Skip "Fans might also like" / related artists carousels.
+                val firstRenderer = items.firstOrNull()?.safeObject()
+                    ?.get("musicTwoRowItemRenderer")?.safeObject()
+                val firstPageType = firstRenderer?.get("navigationEndpoint")
+                    ?.safeObject()?.get("browseEndpoint")
+                    ?.safeObject()?.get("browseEndpointContextSupportedConfigs")
+                    ?.safeObject()?.get("browseEndpointContextMusicConfig")
+                    ?.safeObject()
+                    ?.get("pageType")
+                    ?.jsonPrimitive
+                    ?.contentOrNull
+                val isArtistCarousel = firstPageType == "MUSIC_PAGE_TYPE_ARTIST" ||
+                    firstPageType == "MUSIC_PAGE_TYPE_USER_CHANNEL"
+                if (isArtistCarousel) {
+                    continue
+                }
+
+                val playlists = items.mapNotNull { item ->
+                    val renderer = item.safeObject()
+                        ?.get("musicTwoRowItemRenderer")
+                        ?.safeObject()
+                        ?: return@mapNotNull null
+                    parseMusicTwoRowItemRenderer(renderer)
+                }
+                if (playlists.isEmpty()) {
+                    continue
+                }
+
+                val isSingleSection = sectionTitle.contains("single") ||
+                    sectionTitle.contains("ep") ||
+                    sectionTitle.contains("сингл") ||
+                    sectionTitle.contains("мини")
+                val isAlbumSection = sectionTitle.contains("album") ||
+                    sectionTitle.contains("альбом")
+
+                when {
+                    isSingleSection -> singles.addAll(playlists)
+                    isAlbumSection -> albums.addAll(playlists)
+                    else -> {
+                        // Localized/unknown release section title: default to albums.
+                        albums.addAll(playlists)
+                    }
+                }
+            }
+        }
+
+        return ArtistPage(
+            id = artistId,
+            name = name,
+            thumbnailHref = thumbnailHref,
+            songs = songs.distinctBy { it.youtubeId },
+            albums = albums.distinctBy { it.id },
+            singles = singles.distinctBy { it.id },
+        )
+    }
+
     fun extractSongInfo(jsonString: String): Song {
         val json = Json.parseToJsonElement(jsonString).jsonObject
         val details = json["videoDetails"]?.safeObject()
@@ -839,6 +1086,7 @@ object YoutubeDataExtractor {
         val title = details?.get("title")?.jsonPrimitive?.contentOrNull ?: ""
 
         val artists = details?.get("author")?.jsonPrimitive?.contentOrNull ?: ""
+        val channelId = details?.get("channelId")?.jsonPrimitive?.contentOrNull
         val lengthSeconds: Int =
             details?.get("lengthSeconds")?.jsonPrimitive?.contentOrNull?.toInt()
                 ?: 0
@@ -856,7 +1104,8 @@ object YoutubeDataExtractor {
             artists = artists,
             duration = lengthSeconds.toTimeString(),
             thumbnailHref = getBestThumbnailUrl(details?.get("thumbnail")),
-            isExplicit = isExplicit
+            isExplicit = isExplicit,
+            artistId = channelId,
         )
     }
 
@@ -877,8 +1126,10 @@ object YoutubeDataExtractor {
         val shelfContents = sectionList
             ?.get("contents")
             ?.safeArray()
-            ?.firstNotNullOfOrNull {
-                it.safeObject()?.get("musicPlaylistShelfRenderer")?.safeObject()
+            ?.firstNotNullOfOrNull { section ->
+                val obj = section.safeObject() ?: return@firstNotNullOfOrNull null
+                obj["musicPlaylistShelfRenderer"]?.safeObject()
+                    ?: obj["musicShelfRenderer"]?.safeObject()
             }
             ?.get("contents")
             ?.safeArray()
@@ -895,9 +1146,13 @@ object YoutubeDataExtractor {
             ?.safeObject()?.get("content")
             ?.safeObject()?.get("sectionListRenderer")
             ?.safeObject()?.get("contents")
-            ?.safeArray()?.firstOrNull()
-            ?.safeObject()?.get("musicPlaylistShelfRenderer")
-            ?.safeObject()?.get("contents")
+            ?.safeArray()
+            ?.firstNotNullOfOrNull { section ->
+                val obj = section.safeObject() ?: return@firstNotNullOfOrNull null
+                obj["musicPlaylistShelfRenderer"]?.safeObject()
+                    ?: obj["musicShelfRenderer"]?.safeObject()
+            }
+            ?.get("contents")
             ?.safeArray()
 
         if (altContents != null) {
@@ -1033,10 +1288,34 @@ object YoutubeDataExtractor {
         val unavailable =
             songContent["musicItemRendererDisplayPolicy"]?.jsonPrimitive?.contentOrNull == "MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT"
         val title = getSongInfo(songContent, SongInfoType.TITLE)
-        val artists = getSongInfo(songContent, SongInfoType.ARTISTS)
+        val artistMeta = extractSongColumnMeta(songContent, SongInfoType.ARTISTS)
+        val artists = artistMeta.text
         val videoId = songContent["playlistItemData"]
             ?.safeObject()?.get("videoId")
-            ?.jsonPrimitive?.contentOrNull ?: return null
+            ?.jsonPrimitive?.contentOrNull
+            ?: songContent["overlay"]
+                ?.safeObject()?.get("musicItemThumbnailOverlayRenderer")
+                ?.safeObject()?.get("content")
+                ?.safeObject()?.get("musicPlayButtonRenderer")
+                ?.safeObject()?.get("playNavigationEndpoint")
+                ?.safeObject()?.get("watchEndpoint")
+                ?.safeObject()?.get("videoId")
+                ?.jsonPrimitive?.contentOrNull
+            ?: songContent["flexColumns"]
+                ?.safeArray()
+                ?.firstNotNullOfOrNull { col ->
+                    col.safeObject()?.get("musicResponsiveListItemFlexColumnRenderer")
+                        ?.safeObject()?.get("text")
+                        ?.safeObject()?.get("runs")
+                        ?.safeArray()
+                        ?.firstNotNullOfOrNull { run ->
+                            run.safeObject()?.get("navigationEndpoint")
+                                ?.safeObject()?.get("watchEndpoint")
+                                ?.safeObject()?.get("videoId")
+                                ?.jsonPrimitive?.contentOrNull
+                        }
+                }
+            ?: return null
 
         val setVideoId = songContent["playlistItemData"]
             ?.safeObject()?.get("playlistSetVideoId")
@@ -1081,7 +1360,10 @@ object YoutubeDataExtractor {
             thumbnailHref = thumbnailUrl,
             isExplicit = isExplicit,
             isLiked = isLiked,
-            isAvailable = !unavailable
+            isAvailable = !unavailable,
+            artistId = artistMeta.artistId,
+            albumId = artistMeta.albumId,
+            albumTitle = artistMeta.albumTitle,
         ).also { song ->
             song.setVideoId = setVideoId
         }
