@@ -315,7 +315,16 @@ class PlaylistRepository(application: Application) {
             val localCopy = localMap[remoteSong.youtubeId]?.copy(uid = Uuid.random().toString())
             if (localCopy != null) {
                 remoteSong.setVideoId?.let { localCopy.setVideoId = it }
-                localCopy
+                localCopy.copy(
+                    title = localCopy.title.ifBlank { remoteSong.title },
+                    artists = localCopy.artists.ifBlank { remoteSong.artists },
+                    duration = localCopy.duration.ifBlank { remoteSong.duration },
+                    thumbnailHref = localCopy.thumbnailHref.ifBlank { remoteSong.thumbnailHref },
+                    artistId = localCopy.artistId?.takeIf { it.isNotBlank() } ?: remoteSong.artistId,
+                    albumId = localCopy.albumId?.takeIf { it.isNotBlank() } ?: remoteSong.albumId,
+                    albumTitle = localCopy.albumTitle?.takeIf { it.isNotBlank() } ?: remoteSong.albumTitle,
+                    isExplicit = localCopy.isExplicit || remoteSong.isExplicit,
+                )
             } else {
                 remoteSong
             }
