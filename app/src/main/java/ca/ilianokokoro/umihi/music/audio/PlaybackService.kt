@@ -45,6 +45,7 @@ import ca.ilianokokoro.umihi.music.data.repositories.SongRepository
 import ca.ilianokokoro.umihi.music.extensions.cappedTo
 import ca.ilianokokoro.umihi.music.extensions.isAvailable
 import ca.ilianokokoro.umihi.music.models.PlaybackAudioInfo
+import ca.ilianokokoro.umihi.music.models.Song
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -384,7 +385,7 @@ class PlaybackService : MediaLibraryService() {
             try {
                 val songId = mediaItem.mediaId
 
-                val imageDir = FileHelper.getLocalDataDir(
+                val imageDir = UmihiHelper.getDownloadDirectory(
                     this@PlaybackService,
                     Constants.Downloads.THUMBNAILS_FOLDER
                 )
