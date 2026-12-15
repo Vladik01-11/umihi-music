@@ -1132,11 +1132,13 @@ object YoutubeDataExtractor {
 
     private fun extractArtistFromRuns(runs: List<JsonElement>?): BrowseHeaderArtist {
         if (runs.isNullOrEmpty()) return BrowseHeaderArtist()
+
+        // Pass 1: look for explicit artist links.
         val names = mutableListOf<String>()
         var firstId: String? = null
         for (run in runs) {
             val runObj = run.safeObject() ?: continue
-            val text = runObj["text"]?.jsonPrimitive?.contentOrNull ?: continue
+            val textVal = runObj["text"]?.jsonPrimitive?.contentOrNull ?: continue
             val browseEndpoint = runObj["navigationEndpoint"]
                 ?.safeObject()?.get("browseEndpoint")
                 ?.safeObject()
@@ -1165,15 +1167,71 @@ object YoutubeDataExtractor {
                 )
 
             if (isArtist) {
-                names.add(text)
+                names.add(textVal)
                 if (firstId == null) firstId = browseId
-            } else if (names.isNotEmpty() && (text == " & " || text == ", " || text.trim() == "&")) {
-                names.add(text)
+            } else if (names.isNotEmpty() && (textVal == " & " || textVal == ", " || textVal.trim() == "&")) {
+                names.add(textVal)
             } else if (names.isNotEmpty()) {
                 break
             }
         }
-        return BrowseHeaderArtist(name = names.joinToString(""), artistId = firstId)
+        if (names.isNotEmpty()) {
+            return BrowseHeaderArtist(name = names.joinToString("").trim(), artistId = firstId)
+        }
+
+        // Pass 2: positional fallback for headers like
+        // "Album • Artist Name • 2024" where artist has no browseEndpoint.
+        val typeLabels = setOf(
+            "album", "single", "ep", "song", "video", "playlist",
+            "альбом", "сингл", "мини-альбом", "песня", "видео", "плейлист"
+        )
+        val texts = runs.mapNotNull { run ->
+            run.safeObject()?.get("text")?.jsonPrimitive?.contentOrNull
+        }
+        var i = 0
+        if (i < texts.size && texts[i].trim().lowercase() in typeLabels) {
+            i++
+            if (i < texts.size && texts[i].trim() == "•") i++
+        }
+        val fallbackParts = mutableListOf<String>()
+        while (i < texts.size) {
+            val t = texts[i]
+            val trimmed = t.trim()
+            if (trimmed == "•") break
+            if (trimmed.matches(Regex("[0-9]{4}"))) break
+            if (trimmed.isBlank()) {
+                i++
+                continue
+            }
+            fallbackParts.add(t)
+            i++
+        }
+        val fallbackName = fallbackParts.joinToString("").trim()
+        if (fallbackName.isNotBlank() && fallbackName.lowercase() !in typeLabels) {
+            val anyBrowseId = runs.firstNotNullOfOrNull { run ->
+                val runObj = run.safeObject() ?: return@firstNotNullOfOrNull null
+                val runText = runObj["text"]?.jsonPrimitive?.contentOrNull ?: return@firstNotNullOfOrNull null
+                val runTrimmed = runText.trim()
+                if (runTrimmed == "•" || runTrimmed.lowercase() in typeLabels) return@firstNotNullOfOrNull null
+                if (runTrimmed.matches(Regex("[0-9]{4}"))) return@firstNotNullOfOrNull null
+                val browseId = runObj["navigationEndpoint"]
+                    ?.safeObject()
+                    ?.get("browseEndpoint")
+                    ?.safeObject()
+                    ?.get("browseId")
+                    ?.jsonPrimitive
+                    ?.contentOrNull
+                browseId?.takeIf { id ->
+                    !id.startsWith("MPRE") &&
+                        !id.startsWith("VL") &&
+                        !id.startsWith("OLAK") &&
+                        !id.startsWith("RD")
+                }
+            }
+            return BrowseHeaderArtist(name = fallbackName, artistId = anyBrowseId)
+        }
+
+        return BrowseHeaderArtist()
     }
 
     private fun extractBrowsePageArtist(json: JsonObject): BrowseHeaderArtist {

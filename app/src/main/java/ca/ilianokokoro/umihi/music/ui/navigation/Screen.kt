@@ -16,7 +16,11 @@ data object SearchScreenKey : NavKey
 data object SettingsScreenKey : NavKey
 
 @Serializable
-data class PlaylistScreenKey(val playlistInfo: PlaylistInfo) : NavKey
+data class PlaylistScreenKey(
+    val playlistInfo: PlaylistInfo,
+    val artistId: String? = null,
+    val artistName: String? = null,
+) : NavKey
 
 @Serializable
 data object AuthScreenKey : NavKey

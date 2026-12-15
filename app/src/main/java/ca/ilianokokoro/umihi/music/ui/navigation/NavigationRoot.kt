@@ -217,6 +217,8 @@ fun NavigationRoot(modifier: Modifier = Modifier) {
                             PlaylistScreen(
                                 sharedViewModel = sharedViewModel,
                                 playlistInfo = key.playlistInfo,
+                                fallbackArtistId = key.artistId,
+                                fallbackArtistName = key.artistName,
                                 onBack = backStack::safePop,
                                 onOpenArtist = { artistId, artistName ->
                                     openArtist(artistId, artistName, null)
@@ -232,7 +234,24 @@ fun NavigationRoot(modifier: Modifier = Modifier) {
                                 artistThumbnailHref = key.artistThumbnailHref,
                                 onBack = backStack::safePop,
                                 onOpenAlbum = { albumId, albumTitle, albumThumbnailHref ->
-                                    openAlbum(albumId, albumTitle, albumThumbnailHref)
+                                    if (albumId.isNotBlank()) {
+                                        val last = backStack.lastOrNull()
+                                        val alreadyOpen =
+                                            last is PlaylistScreenKey && last.playlistInfo.id == albumId
+                                        if (!alreadyOpen) {
+                                            backStack.add(
+                                                PlaylistScreenKey(
+                                                    playlistInfo = PlaylistInfo(
+                                                        id = albumId,
+                                                        title = albumTitle,
+                                                        coverHref = albumThumbnailHref.orEmpty()
+                                                    ),
+                                                    artistId = key.artistId,
+                                                    artistName = key.artistName,
+                                                )
+                                            )
+                                        }
+                                    }
                                 },
                                 onOpenArtist = { artistId, artistName, thumb ->
                                     openArtist(artistId, artistName, thumb)

@@ -34,7 +34,9 @@ import kotlin.uuid.Uuid
 class PlaylistViewModel(
     private val playlistInfo: PlaylistInfo,
     private val sharedViewModel: SharedViewModel,
-    private val application: Application
+    private val application: Application,
+    private val fallbackArtistId: String? = null,
+    private val fallbackArtistName: String? = null,
 ) :
     AndroidViewModel(application) {
 
@@ -454,8 +456,9 @@ class PlaylistViewModel(
                             }
 
                             is ApiResult.Success -> {
+                                val enriched = enrichPlaylistSongs(apiResult.data)
                                 ScreenState.Success(
-                                    playlist = apiResult.data
+                                    playlist = enriched
                                 )
                             }
                         }
@@ -517,15 +520,52 @@ class PlaylistViewModel(
         }
     }
 
+    private fun enrichPlaylistSongs(playlist: Playlist): Playlist {
+        val name = fallbackArtistName?.takeIf { it.isNotBlank() }
+        val id = fallbackArtistId?.takeIf { it.isNotBlank() }
+        val cover = playlist.info.coverHref.takeIf { it.isNotBlank() }
+            ?: playlistInfo.coverHref.takeIf { it.isNotBlank() }
+        val albumTitle = playlist.info.title.takeIf { it.isNotBlank() }
+            ?: playlistInfo.title.takeIf { it.isNotBlank() }
+
+        val enrichedSongs = playlist.songs.map { song ->
+            val needsName = song.artists.isBlank() && name != null
+            val needsId = song.artistId.isNullOrBlank() && id != null
+            val needsThumb = song.thumbnailHref.isBlank() && cover != null
+            val needsAlbumTitle = song.albumTitle.isNullOrBlank() && albumTitle != null && (name != null || id != null)
+            val needsAlbumId = song.albumId.isNullOrBlank() && (name != null || id != null)
+            if (needsName || needsId || needsThumb || needsAlbumTitle || needsAlbumId) {
+                song.copy(
+                    artists = if (needsName) name else song.artists,
+                    artistId = if (needsId) id else song.artistId,
+                    thumbnailHref = if (needsThumb) cover else song.thumbnailHref,
+                    albumTitle = if (needsAlbumTitle) albumTitle else song.albumTitle,
+                    albumId = if (needsAlbumId) playlist.info.id.takeIf { it.isNotBlank() } else song.albumId,
+                )
+            } else {
+                song
+            }
+        }
+        return playlist.copy(songs = enrichedSongs)
+    }
+
     companion object {
         fun Factory(
             playlistInfo: PlaylistInfo,
             sharedViewModel: SharedViewModel,
-            application: Application
+            application: Application,
+            fallbackArtistId: String? = null,
+            fallbackArtistName: String? = null,
         ): ViewModelProvider.Factory =
             viewModelFactory {
                 initializer {
-                    PlaylistViewModel(playlistInfo, sharedViewModel, application)
+                    PlaylistViewModel(
+                        playlistInfo = playlistInfo,
+                        sharedViewModel = sharedViewModel,
+                        application = application,
+                        fallbackArtistId = fallbackArtistId,
+                        fallbackArtistName = fallbackArtistName,
+                    )
                 }
             }
     }

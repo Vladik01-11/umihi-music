@@ -70,12 +70,16 @@ fun PlaylistScreen(
     modifier: Modifier = Modifier,
     application: Application,
     onOpenArtist: (artistId: String, artistName: String) -> Unit = { _, _ -> },
+    fallbackArtistId: String? = null,
+    fallbackArtistName: String? = null,
     playlistViewModel: PlaylistViewModel = viewModel(
         factory =
             PlaylistViewModel.Factory(
                 playlistInfo = playlistInfo,
                 sharedViewModel = sharedViewModel,
-                application = application
+                application = application,
+                fallbackArtistId = fallbackArtistId,
+                fallbackArtistName = fallbackArtistName,
             )
     )
 
