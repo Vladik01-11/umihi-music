@@ -1022,7 +1022,7 @@ object YoutubeDataExtractor {
 
                 val items = carousel["contents"]?.safeArray() ?: continue
 
-                // Skip "Fans might also like" / related artists carousels.
+                // Skip related-artist carousels.
                 val firstRenderer = items.firstOrNull()?.safeObject()
                     ?.get("musicTwoRowItemRenderer")?.safeObject()
                 val firstPageType = firstRenderer?.get("navigationEndpoint")
@@ -1049,16 +1049,35 @@ object YoutubeDataExtractor {
                 val isSingleSection = sectionTitle.contains("single") ||
                     sectionTitle.contains("ep") ||
                     sectionTitle.contains("сингл") ||
-                    sectionTitle.contains("мини")
+                    sectionTitle.contains("мини-альбом")
                 val isAlbumSection = sectionTitle.contains("album") ||
                     sectionTitle.contains("альбом")
+                val isPlaylistSection = sectionTitle.contains("playlist") ||
+                    sectionTitle.contains("плейлист") ||
+                    sectionTitle.contains("mix") ||
+                    sectionTitle.contains("микс") ||
+                    sectionTitle.contains("подборк") ||
+                    sectionTitle.contains("featured") ||
+                    sectionTitle.contains("appears on") ||
+                    sectionTitle.contains("появляется") ||
+                    sectionTitle.contains("встречается")
 
                 when {
+                    isPlaylistSection -> {
+                        // Skip mixes / playlists / "featured on" sections.
+                    }
+
                     isSingleSection -> singles.addAll(playlists)
+
                     isAlbumSection -> albums.addAll(playlists)
-                    else -> {
-                        // Localized/unknown release section title: default to albums.
+
+                    firstPageType == "MUSIC_PAGE_TYPE_ALBUM" ||
+                        firstPageType == "MUSIC_PAGE_TYPE_SINGLE" -> {
                         albums.addAll(playlists)
+                    }
+
+                    else -> {
+                        // Unknown non-album section (often localized playlist/mix titles): skip.
                     }
                 }
             }
@@ -1279,7 +1298,7 @@ object YoutubeDataExtractor {
     ): Song? {
         val songContent =
             json.safeObject()?.get("musicResponsiveListItemRenderer")?.safeObject() ?: return null
-        val thumbnailUrl = getBestThumbnailUrl(songContent["thumbnail"] ?: return null)
+        val thumbnailUrl = getBestThumbnailUrl(songContent["thumbnail"])
 
         val unavailable =
             songContent["musicItemRendererDisplayPolicy"]?.jsonPrimitive?.contentOrNull == "MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT"
@@ -1294,6 +1313,14 @@ object YoutubeDataExtractor {
                 ?.safeObject()?.get("content")
                 ?.safeObject()?.get("musicPlayButtonRenderer")
                 ?.safeObject()?.get("playNavigationEndpoint")
+                ?.safeObject()?.get("watchEndpoint")
+                ?.safeObject()?.get("videoId")
+                ?.jsonPrimitive?.contentOrNull
+            ?: songContent["navigationEndpoint"]
+                ?.safeObject()?.get("watchEndpoint")
+                ?.safeObject()?.get("videoId")
+                ?.jsonPrimitive?.contentOrNull
+            ?: songContent["playNavigationEndpoint"]
                 ?.safeObject()?.get("watchEndpoint")
                 ?.safeObject()?.get("videoId")
                 ?.jsonPrimitive?.contentOrNull

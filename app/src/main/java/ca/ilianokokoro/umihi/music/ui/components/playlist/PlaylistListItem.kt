@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -25,6 +26,9 @@ fun PlaylistListItem(
     modifier: Modifier = Modifier,
     onClick: () -> Unit = { },
     trailingContent: @Composable (() -> Unit)? = null,
+    colors: ListItemColors = ListItemDefaults.colors(
+        containerColor = MaterialTheme.colorScheme.surfaceContainer
+    ),
 ) {
 
     ListItem(
@@ -53,9 +57,7 @@ fun PlaylistListItem(
             shape = RoundedCornerShape(12.dp)
         ),
         trailingContent = trailingContent,
-        colors = ListItemDefaults.colors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer
-        ),
+        colors = colors,
         verticalAlignment = Alignment.CenterVertically,
         content = {
             Text(
