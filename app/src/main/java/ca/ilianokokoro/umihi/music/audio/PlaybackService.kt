@@ -382,8 +382,8 @@ class PlaybackService : MediaLibraryService() {
             return
         }
         serviceScope.launch {
+            val songId = mediaItem.mediaId
             try {
-                val songId = mediaItem.mediaId
 
                 val imageDir = UmihiHelper.getDownloadDirectory(
                     this@PlaybackService,
