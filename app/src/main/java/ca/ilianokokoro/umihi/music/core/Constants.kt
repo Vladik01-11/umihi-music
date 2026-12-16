@@ -111,7 +111,7 @@ object Constants {
 
     object Database {
         const val NAME = "umihi-music"
-        const val VERSION = 17
+        const val VERSION = 18
         const val SONGS_TABLE = "songs"
         const val PLAYLISTS_TABLE = "playlists"
         const val VERSIONS_TABLE = "versions"
@@ -376,7 +376,10 @@ object Constants {
 
         object Search {
             const val URL = "https://music.youtube.com/youtubei/v1/search?prettyPrint=false"
-            const val FILTER = "EgWKAQIIAWoSEAMQBBAQEAUQFRAKEAkQERAO"
+            const val FILTER = "EgWKAQIIAWoMEA4QChADEAQQCRAF"
+            const val FILTER_VIDEOS = "EgWKAQIQAWoMEA4QChADEAQQCRAF"
+            const val FILTER_ALBUMS = "EgWKAQIYAWoMEA4QChADEAQQCRAF"
+            const val FILTER_ARTISTS = "EgWKAQIgAWoMEA4QChADEAQQCRAF"
         }
 
         object Next {

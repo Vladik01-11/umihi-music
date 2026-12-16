@@ -1,19 +1,21 @@
 package ca.ilianokokoro.umihi.music.ui.screens.search
 
-import ca.ilianokokoro.umihi.music.models.Song
+import ca.ilianokokoro.umihi.music.models.SearchFilter
+import ca.ilianokokoro.umihi.music.models.SearchResults
 
 
 data class SearchState(
     val search: String = String(),
     val suggestions: List<String> = listOf(),
     val screenState: ScreenState = ScreenState.Success(),
-    val isLoggedIn: Boolean = false
+    val isLoggedIn: Boolean = false,
+    val filter: SearchFilter = SearchFilter.ALL,
 )
 
 
 sealed class ScreenState {
     data class Success(
-        val results: List<Song> = listOf()
+        val results: SearchResults = SearchResults()
     ) : ScreenState()
 
     data object Loading : ScreenState()

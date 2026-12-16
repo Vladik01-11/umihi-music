@@ -274,6 +274,9 @@ fun NavigationRoot(modifier: Modifier = Modifier) {
                                 onOpenArtist = { artistId, artistName ->
                                     openArtist(artistId, artistName, null)
                                 },
+                                onOpenAlbum = { albumId, albumTitle, albumThumbnailHref ->
+                                    openAlbum(albumId, albumTitle, albumThumbnailHref)
+                                },
                             )
                         }
 

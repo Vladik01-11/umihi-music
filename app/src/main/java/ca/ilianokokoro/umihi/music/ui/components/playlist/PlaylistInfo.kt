@@ -45,6 +45,7 @@ import ca.ilianokokoro.umihi.music.ui.icons.delete
 import ca.ilianokokoro.umihi.music.ui.icons.download
 import ca.ilianokokoro.umihi.music.ui.icons.download_done
 import ca.ilianokokoro.umihi.music.ui.icons.file_download_off
+import ca.ilianokokoro.umihi.music.ui.icons.home
 import ca.ilianokokoro.umihi.music.ui.icons.more_vert
 import ca.ilianokokoro.umihi.music.ui.icons.sensors
 import ca.ilianokokoro.umihi.music.ui.icons.visibility
@@ -62,10 +63,13 @@ fun PlaylistInfo(
     onUnhidePlaylist: () -> Unit,
     onHidePlaylist: () -> Unit,
     onStartMix: () -> Unit = {},
+    onAddToHome: () -> Unit = {},
+    onDeleteLocally: () -> Unit = {},
     modifier: Modifier = Modifier,
     isLoading: Boolean = false,
     optionsExtended: Boolean = false,
     onOptionsExtendedChange: (Boolean) -> Unit = {},
+    isOnHomeScreen: Boolean = false,
 ) {
     val totalCount = playlist.info.songCount
     val songsCount = if (isLoading) totalCount ?: 0 else playlist.songs.count()
@@ -76,6 +80,8 @@ fun PlaylistInfo(
     val showHideDialog = remember { mutableStateOf(false) }
     val showUnhideDialog = remember { mutableStateOf(false) }
     val showRemoveFromLibraryDialog = remember { mutableStateOf(false) }
+    val isAlbum = playlist.info.isAlbumOrSingle
+    val showAddToHome = isAlbum && !isOnHomeScreen
 
     LaunchedEffect(songsCount) {
         animatedCount = songsCount
@@ -223,6 +229,12 @@ fun PlaylistInfo(
                                     onClick = { showDeleteDownloadDialog.value = true },
                                 ),
                                 DropdownItem(
+                                    icon = home,
+                                    text = stringResource(R.string.add_to_home),
+                                    onClick = onAddToHome,
+                                    visible = showAddToHome,
+                                ),
+                                DropdownItem(
                                     icon = visibility,
                                     text = stringResource(R.string.unhide_playlist),
                                     onClick = { showUnhideDialog.value = true },
@@ -238,7 +250,7 @@ fun PlaylistInfo(
                                     icon = delete,
                                     text = stringResource(R.string.delete_playlist),
                                     onClick = { showDeleteDialog.value = true },
-                                    visible = playlist.info.type == PlaylistType.CREATED_BY_USER,
+                                    visible = playlist.info.type == PlaylistType.CREATED_BY_USER || isAlbum,
                                 ),
                                 DropdownItem(
                                     icon = bookmark_remove,
@@ -347,12 +359,19 @@ fun PlaylistInfo(
         AlertDialog(
             onDismissRequest = { showDeleteDialog.value = false },
             title = { Text(stringResource(R.string.delete_playlist)) },
-            text = { Text(stringResource(R.string.delete_playlist_text)) },
+            text = {
+                Text(
+                    stringResource(
+                        if (isAlbum) R.string.delete_playlist_local_text
+                        else R.string.delete_playlist_text
+                    )
+                )
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
                         showDeleteDialog.value = false
-                        onDeletePressed()
+                        if (isAlbum) onDeleteLocally() else onDeletePressed()
                     }
                 ) { Text(stringResource(R.string.confirm)) }
             },
@@ -386,6 +405,5 @@ fun PlaylistInfo(
             properties = DialogProperties(dismissOnClickOutside = false)
         )
     }
-
 
 }

@@ -123,7 +123,9 @@ fun SongSubtitle(
                 else -> append(artistText)
             }
 
-            append(" $dot $durationText")
+            if (durationText.isNotBlank()) {
+                append(" $dot $durationText")
+            }
         }
     }
 

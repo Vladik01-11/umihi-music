@@ -40,8 +40,16 @@ class PlaylistRepository(application: Application) {
             if (settings.offlineMode) {
                 val localPlaylists = localPlaylistDataSource
                     .fetchVisiblePlaylists()
-                    .filter { playlist -> playlist.songs.any { it.downloaded } }
-                    .map { it.toLocalPlaylistInfo() }
+                    .filter { playlist ->
+                        playlist.info.pinned || playlist.songs.any { it.downloaded }
+                    }
+                    .map { playlist ->
+                        if (playlist.info.pinned) {
+                            playlist.toPinnedPlaylistInfo()
+                        } else {
+                            playlist.toLocalPlaylistInfo()
+                        }
+                    }
                 emit(ApiResult.Success(localPlaylists))
                 return@flow
             }
@@ -53,24 +61,31 @@ class PlaylistRepository(application: Application) {
                     .map { it.id }
                     .toSet()
                 val downloadStates = localPlaylistInfos.associate { it.id to it.downloadState }
-                emit(
-                    ApiResult.Success(
-                        remotePlaylists
-                            .filter { it.id !in hiddenIds }
-                            .map { playlist ->
-                                playlist.withDownloadState(
-                                    downloadStates[playlist.id]
-                                        ?: PlaylistDownloadState.NOT_DOWNLOADED
-                                )
-                            }
-                    )
-                )
+                val visibleRemotePlaylists = remotePlaylists
+                    .filter { it.id !in hiddenIds }
+                    .map { playlist ->
+                        playlist.withDownloadState(
+                            downloadStates[playlist.id]
+                                ?: PlaylistDownloadState.NOT_DOWNLOADED
+                        )
+                    }
+                val remoteIds = visibleRemotePlaylists.map { it.id }.toSet()
+                val pinnedPlaylists = localPlaylistDataSource.fetchVisiblePlaylists()
+                    .filter { playlist -> playlist.info.pinned && playlist.info.id !in remoteIds }
+                    .map { playlist -> playlist.toPinnedPlaylistInfo() }
+                emit(ApiResult.Success(visibleRemotePlaylists + pinnedPlaylists))
             } catch (e: Exception) {
                 if (e is CancellationException) {
                     throw e
                 }
-                val localPlaylists =
-                    localPlaylistDataSource.fetchVisiblePlaylists().map { it.toLocalPlaylistInfo() }
+                val localPlaylists = localPlaylistDataSource.fetchVisiblePlaylists()
+                    .map { playlist ->
+                        if (playlist.info.pinned) {
+                            playlist.toPinnedPlaylistInfo()
+                        } else {
+                            playlist.toLocalPlaylistInfo()
+                        }
+                    }
                 emit(ApiResult.Success(localPlaylists))
             }
         }.flowOn(Dispatchers.IO)
@@ -223,6 +238,43 @@ class PlaylistRepository(application: Application) {
         }.flowOn(Dispatchers.IO)
     }
 
+    suspend fun retrievePinnedPlaylists(): List<PlaylistInfo> =
+        localPlaylistDataSource.fetchVisiblePlaylists()
+            .filter { playlist -> playlist.info.pinned }
+            .map { playlist -> playlist.toPinnedPlaylistInfo() }
+
+    fun pinPlaylist(playlist: Playlist): Flow<ApiResult<Unit>> {
+        return flow {
+            emit(ApiResult.Loading)
+
+            val existing = localPlaylistDataSource.getPlaylistById(playlist.info.id)
+            val savedSongs = localSongDataSource
+                .getSongsByYoutubeIds(playlist.songs.map { it.youtubeId })
+                .associateBy { it.youtubeId }
+            val songs = playlist.songs.map { song ->
+                val saved = savedSongs[song.youtubeId] ?: return@map song
+                song.copy(
+                    thumbnailPath = saved.thumbnailPath ?: song.thumbnailPath,
+                    audioFilePath = saved.audioFilePath ?: song.audioFilePath,
+                    streamUrl = saved.streamUrl ?: song.streamUrl,
+                    isLiked = saved.isLiked ?: song.isLiked,
+                )
+            }
+            val baseInfo = existing?.info
+            val info = playlist.info.copy(
+                hidden = false,
+                pinned = true,
+                shouldBeDownloaded = baseInfo?.shouldBeDownloaded ?: playlist.info.shouldBeDownloaded,
+                coverPath = baseInfo?.coverPath ?: playlist.info.coverPath,
+                downloadState = baseInfo?.downloadState ?: playlist.info.downloadState,
+            )
+
+            localPlaylistDataSource.insertPlaylistWithSongs(playlist.copy(info = info, songs = songs))
+
+            emit(ApiResult.Success(Unit))
+        }.flowOn(Dispatchers.IO)
+    }
+
     fun hidePlaylist(playlist: PlaylistInfo): Flow<ApiResult<Unit>> {
         return flow {
             emit(ApiResult.Loading)
@@ -287,6 +339,10 @@ class PlaylistRepository(application: Application) {
         info.copy(downloadState = downloadState)
             .apply { songCount = songs.count { it.downloaded } }
 
+    private fun Playlist.toPinnedPlaylistInfo(): PlaylistInfo =
+        info.copy(downloadState = downloadState)
+            .apply { songCount = songs.size.takeIf { it > 0 } }
+
     private suspend fun updateDownloadState(
         playlist: Playlist,
         localPlaylist: Playlist?
@@ -333,6 +389,7 @@ class PlaylistRepository(application: Application) {
         return remotePlaylist.copy(
             info = remotePlaylist.info.copy(
                 hidden = localPlaylist.info.hidden,
+                pinned = localPlaylist.info.pinned,
                 shouldBeDownloaded = localPlaylist.info.shouldBeDownloaded,
                 downloadState = localPlaylist.info.downloadState,
                 coverPath = localPlaylist.info.coverPath ?: remotePlaylist.info.coverPath

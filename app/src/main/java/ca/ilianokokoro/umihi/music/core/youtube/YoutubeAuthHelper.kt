@@ -22,6 +22,7 @@ object YoutubeAuthHelper {
         settings: UmihiSettings?,
         client: JsonObject? = null,
         visitorData: String? = null,
+        searchParams: String? = Constants.YoutubeApi.Search.FILTER,
     ): JsonObject {
         val clientToUse = client ?: Constants.YoutubeApi.Client.WEB_REMIX
 
@@ -49,7 +50,10 @@ object YoutubeAuthHelper {
                 put(idName, JsonPrimitive(id))
 
                 if (idName == "query") {
-                    put("params", JsonPrimitive(Constants.YoutubeApi.Search.FILTER))
+                    // null means "no filter" (the default "All" search results).
+                    searchParams?.let { params ->
+                        put("params", JsonPrimitive(params))
+                    }
                 }
             }
         }

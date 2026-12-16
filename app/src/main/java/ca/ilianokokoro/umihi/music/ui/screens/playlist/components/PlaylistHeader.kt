@@ -26,10 +26,13 @@ fun PlaylistHeader(
     onHidePlaylist: () -> Unit,
     onShufflePlaylist: () -> Unit,
     onStartMix: () -> Unit = {},
+    onAddToHome: () -> Unit = {},
+    onDeleteLocally: () -> Unit = {},
     isLoading: Boolean = false,
     playlist: Playlist,
     optionsExtended: Boolean = false,
     onOptionsExtendedChange: (Boolean) -> Unit = {},
+    isOnHomeScreen: Boolean = false,
 ) {
     Surface(
         modifier = modifier
@@ -53,9 +56,12 @@ fun PlaylistHeader(
                     PlayerManager.requestPlayerOpen()
                     onStartMix()
                 },
+                onAddToHome = onAddToHome,
+                onDeleteLocally = onDeleteLocally,
                 isLoading = isLoading,
                 optionsExtended = optionsExtended,
                 onOptionsExtendedChange = onOptionsExtendedChange,
+                isOnHomeScreen = isOnHomeScreen,
             )
             ActionButtons(
                 buttonEnabled = playlist.songs.isNotEmpty(),

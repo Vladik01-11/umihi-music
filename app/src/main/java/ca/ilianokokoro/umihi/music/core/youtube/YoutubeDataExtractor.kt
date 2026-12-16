@@ -21,6 +21,7 @@ import ca.ilianokokoro.umihi.music.models.PlaylistInfo
 import ca.ilianokokoro.umihi.music.models.PlaylistType
 import ca.ilianokokoro.umihi.music.models.Song
 import ca.ilianokokoro.umihi.music.models.UmihiSettings
+import ca.ilianokokoro.umihi.music.models.VideoResult
 import ca.ilianokokoro.umihi.music.models.youtube.MixPage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -986,11 +987,13 @@ object YoutubeDataExtractor {
         val immersive = header?.get("musicImmersiveHeaderRenderer")?.safeObject()
         val visual = header?.get("musicVisualHeaderRenderer")?.safeObject()
         val headerRenderer = immersive ?: visual
+        val isProfilePage = immersive == null && visual != null
 
         val name = headerRenderer?.get("title")?.safeObject()
             ?.get("runs")?.safeArray()
             ?.firstOrNull()?.safeObject()
             ?.get("text")?.jsonPrimitive?.contentOrNull
+            ?.trim()
             ?: ""
 
         val thumbnailHref = getBestThumbnailUrl(
@@ -1006,11 +1009,17 @@ object YoutubeDataExtractor {
             ?.get("content")?.safeObject()
             ?.get("sectionListRenderer")?.safeObject()
             ?.get("contents")?.safeArray()
-            ?: return ArtistPage(id = artistId, name = name, thumbnailHref = thumbnailHref)
+            ?: return ArtistPage(
+                id = artistId,
+                name = name,
+                thumbnailHref = thumbnailHref,
+                isProfile = isProfilePage,
+            )
 
         val songs = mutableListOf<Song>()
         val albums = mutableListOf<PlaylistInfo>()
         val singles = mutableListOf<PlaylistInfo>()
+        val videos = mutableListOf<VideoResult>()
 
         for (section in sectionList) {
             val sectionObj = section.safeObject() ?: continue
@@ -1072,6 +1081,16 @@ object YoutubeDataExtractor {
                     continue
                 }
 
+                val firstHasWatchEndpoint = firstRenderer?.get("navigationEndpoint")
+                    ?.safeObject()?.get("watchEndpoint") != null
+                if (firstHasWatchEndpoint) {
+                    val carouselVideos = items.mapNotNull { item ->
+                        parseTwoRowVideoItem(item)
+                    }
+                    videos.addAll(carouselVideos)
+                    continue
+                }
+
                 val playlists = items.mapNotNull { item ->
                     parsePlaylistItem(item)
                 }
@@ -1123,6 +1142,53 @@ object YoutubeDataExtractor {
             songs = songs.distinctBy { it.youtubeId },
             albums = albums.distinctBy { it.id },
             singles = singles.distinctBy { it.id },
+            videos = videos.distinctBy { it.videoId },
+            isProfile = isProfilePage,
+        )
+    }
+
+    private fun parseTwoRowVideoItem(item: JsonElement): VideoResult? {
+        val renderer = item.safeObject()?.get("musicTwoRowItemRenderer")?.safeObject()
+            ?: return null
+        val watchEndpoint = renderer["navigationEndpoint"]?.safeObject()
+            ?.get("watchEndpoint")?.safeObject() ?: return null
+        val videoId = watchEndpoint["videoId"]?.jsonPrimitive?.contentOrNull ?: return null
+
+        val title = renderer["title"]?.safeObject()?.get("runs")?.safeArray()
+            ?.mapNotNull { run ->
+                run.safeObject()?.get("text")?.jsonPrimitive?.contentOrNull
+            }?.joinToString("")?.trim().orEmpty()
+
+        val subtitleRuns = renderer["subtitle"]?.safeObject()?.get("runs")?.safeArray()
+        val subtitleTexts = subtitleRuns?.mapNotNull { run ->
+            run.safeObject()?.get("text")?.jsonPrimitive?.contentOrNull
+        }.orEmpty()
+
+        val channelRun = subtitleRuns?.firstOrNull { run ->
+            run.safeObject()?.get("navigationEndpoint")?.safeObject()
+                ?.get("browseEndpoint") != null
+        }
+        val channelName = channelRun?.safeObject()?.get("text")?.jsonPrimitive
+            ?.contentOrNull?.trim()
+            ?: subtitleTexts.firstOrNull()?.trim().orEmpty()
+        val channelId = channelRun?.safeObject()?.get("navigationEndpoint")?.safeObject()
+            ?.get("browseEndpoint")?.safeObject()?.get("browseId")?.jsonPrimitive?.contentOrNull
+
+        val duration = subtitleTexts.lastOrNull { text ->
+            text.trim().matches(Regex("""^\d+:\d{2}(:\d{2})?$"""))
+        }.orEmpty()
+        val viewsText = subtitleTexts.firstOrNull { text ->
+            text.contains("views", ignoreCase = true)
+        }.orEmpty()
+
+        return VideoResult(
+            videoId = videoId,
+            title = title,
+            channelName = channelName,
+            channelId = channelId,
+            thumbnailHref = getBestThumbnailUrl(renderer["thumbnailRenderer"]),
+            duration = duration,
+            viewsText = viewsText,
         )
     }
 

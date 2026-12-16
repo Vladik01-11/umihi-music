@@ -11,7 +11,10 @@ import ca.ilianokokoro.umihi.music.core.ApiResult
 import ca.ilianokokoro.umihi.music.data.repositories.DatastoreRepository
 import ca.ilianokokoro.umihi.music.data.repositories.DownloadRepository
 import ca.ilianokokoro.umihi.music.data.repositories.SongRepository
+import ca.ilianokokoro.umihi.music.models.SearchFilter
+import ca.ilianokokoro.umihi.music.models.SearchResults
 import ca.ilianokokoro.umihi.music.models.Song
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -25,6 +28,9 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
     val songRepository = SongRepository(application)
     private val downloadRepository = DownloadRepository(application)
 
+    private var searchJob: Job? = null
+    private var currentQuery: String = ""
+
     init {
         observeLoginState()
     }
@@ -37,36 +43,49 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-
     fun search() {
-        viewModelScope.launch {
-            if (_uiState.value.search.isBlank()) {
-                _uiState.update {
-                    _uiState.value.copy(
-                        screenState =
-                            ScreenState.Success(results = listOf())
-                    )
-                }
-                return@launch
-            }
+        currentQuery = _uiState.value.search
+        executeSearch()
+    }
 
-            songRepository.search(_uiState.value.search).collect { apiResult ->
-                _uiState.update {
-                    _uiState.value.copy(
+    /** Switches between the unfiltered ("All") results and the videos-only filter. */
+    fun setFilter(filter: SearchFilter) {
+        if (_uiState.value.filter == filter) {
+            return
+        }
+        _uiState.update { it.copy(filter = filter) }
+        if (currentQuery.isNotBlank() || _uiState.value.search.isNotBlank()) {
+            currentQuery = _uiState.value.search
+            executeSearch()
+        }
+    }
+
+    private fun executeSearch() {
+        searchJob?.cancel()
+        val query = currentQuery
+
+        if (query.isBlank()) {
+            _uiState.update {
+                it.copy(screenState = ScreenState.Success(results = SearchResults()))
+            }
+            return
+        }
+
+        searchJob = viewModelScope.launch {
+            val videosOnly = _uiState.value.filter == SearchFilter.VIDEOS
+            songRepository.searchAll(query, videosOnly = videosOnly).collect { apiResult ->
+                _uiState.update { currentState ->
+                    currentState.copy(
                         screenState = when (apiResult) {
                             ApiResult.Loading -> ScreenState.Loading
                             is ApiResult.Error -> ScreenState.Error(apiResult.exception)
-                            is ApiResult.Success -> {
-                                ScreenState.Success(results = apiResult.data)
-                            }
+                            is ApiResult.Success -> ScreenState.Success(results = apiResult.data)
                         }
                     )
                 }
             }
         }
-
     }
-
 
     fun downloadSong(song: Song) {
         viewModelScope.launch {
@@ -74,6 +93,7 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
             downloadRepository.downloadSong(song, settings.downloadOnMetered)
         }
     }
+
     fun deleteSongDownload(song: Song) {
         if (!song.downloaded) {
             return
@@ -82,7 +102,6 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
             downloadRepository.deleteSong(song)
         }
     }
-
 
     fun onSearchFieldChange(newValue: String) {
         viewModelScope.launch {

@@ -418,11 +418,15 @@ object YoutubeApiClient {
     }
 
 
-    suspend fun search(query: String): String {
+    suspend fun search(
+        query: String,
+        params: String? = Constants.YoutubeApi.Search.FILTER,
+    ): String {
         return requestWithContext(
             url = Constants.YoutubeApi.Search.URL,
             idName = "query",
-            id = query
+            id = query,
+            searchParams = params,
         )
     }
 
@@ -477,13 +481,15 @@ object YoutubeApiClient {
         client: JsonObject? = null,
         visitorData: String? = null,
         fields: String? = null,
+        searchParams: String? = Constants.YoutubeApi.Search.FILTER,
     ): String {
         val body = YoutubeAuthHelper.buildContextBody(
             idName,
             id,
             settings,
             client,
-            visitorData
+            visitorData,
+            searchParams,
         )
 
         return requestWithBody(

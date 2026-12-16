@@ -3,6 +3,7 @@ package ca.ilianokokoro.umihi.music.ui.screens.playlist
 
 import android.app.Application
 import android.content.Context
+import android.widget.Toast
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -77,10 +78,19 @@ class PlaylistViewModel(
     init {
         observeSongDownloads()
         observeLoginState()
+        observeHomeState()
         viewModelScope.launch {
             getPlaylistInfoAsync()
             // downloadPlaylistIfNeeded() Disabled for now (TODO : just make it silent)
             observerDownloadJob()
+        }
+    }
+
+    private fun observeHomeState() {
+        viewModelScope.launch {
+            sharedViewModel.homePlaylistIds.collect { ids ->
+                _uiState.update { it.copy(isOnHomeScreen = ids.contains(playlistInfo.id)) }
+            }
         }
     }
 
@@ -315,6 +325,62 @@ class PlaylistViewModel(
         }
     }
 
+    fun addToHome() {
+        viewModelScope.launch {
+            try {
+                if (getPlaylist() == null) {
+                    getPlaylistInfoAsync()
+                }
+                val playlist = getPlaylist() ?: return@launch
+                playlistRepository.pinPlaylist(playlist).collect { result ->
+                    if (result !is ApiResult.Success) {
+                        return@collect
+                    }
+                    _uiState.update { currentState ->
+                        val screenState = currentState.screenState
+                        if (screenState is ScreenState.Success) {
+                            val updated = screenState.playlist.copy(
+                                info = screenState.playlist.info.copy(pinned = true, hidden = false)
+                            )
+                            PlaylistCache.put(updated)
+                            currentState.copy(
+                                screenState = screenState.copy(playlist = updated),
+                                isOnHomeScreen = true
+                            )
+                        } else {
+                            currentState.copy(isOnHomeScreen = true)
+                        }
+                    }
+                    sharedViewModel.requestPlaylistRefresh()
+                }
+            } catch (ex: Exception) {
+                printe(message = ex.toString(), exception = ex)
+            }
+        }
+    }
+
+    fun deleteLocalAlbum(onBack: () -> Unit) {
+        val info = getCurrentPlaylistInfo() ?: return
+        viewModelScope.launch {
+            try {
+                localPlaylistRepository.getPlaylistById(info.id)?.info?.let { stored ->
+                    localPlaylistRepository.insertPlaylist(stored.copy(pinned = false))
+                }
+            } catch (ex: Exception) {
+                printe(message = ex.toString(), exception = ex)
+            }
+            Toast.makeText(
+                application,
+                application.getString(R.string.playlist_deleted_locally),
+                Toast.LENGTH_SHORT,
+            ).show()
+            onBack()
+            PlaylistCache.remove(info.id)
+            sharedViewModel.markPlaylistDeleted(info)
+            sharedViewModel.requestPlaylistRefresh()
+        }
+    }
+
     fun unhidePlaylist() {
         val info = getCurrentPlaylistInfo() ?: return
 
@@ -502,7 +568,15 @@ class PlaylistViewModel(
                 }
             } ?: remoteSong
         }
-        return enrichPlaylistSongs(oldPlaylist.copy(songs = mergedSongs))
+        return enrichPlaylistSongs(
+            oldPlaylist.copy(
+                info = oldPlaylist.info.copy(
+                    hidden = updatedPlaylist.info.hidden,
+                    pinned = updatedPlaylist.info.pinned,
+                ),
+                songs = mergedSongs
+            )
+        )
     }
 
     private fun getPlaylist(): Playlist? {

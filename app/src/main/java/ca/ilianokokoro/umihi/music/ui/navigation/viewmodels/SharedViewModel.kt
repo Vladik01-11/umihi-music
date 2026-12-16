@@ -14,6 +14,13 @@ class SharedViewModel : ViewModel() {
     private val _playlistRefreshNeeded = MutableStateFlow(false)
     val playlistRefreshNeeded = _playlistRefreshNeeded.asStateFlow()
 
+    private val _homePlaylistIds = MutableStateFlow<Set<String>>(emptySet())
+    val homePlaylistIds = _homePlaylistIds.asStateFlow()
+
+    fun setHomePlaylistIds(ids: Set<String>) {
+        _homePlaylistIds.value = ids
+    }
+
     fun markPlaylistDeleted(playlist: PlaylistInfo) {
         _deletedPlaylistIds.update { current ->
             current + playlist.id

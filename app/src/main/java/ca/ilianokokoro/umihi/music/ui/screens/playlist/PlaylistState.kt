@@ -12,7 +12,8 @@ data class PlaylistState(
     val searchQuery: String = "",
     val showingSearch: Boolean = false,
     val isLoggedIn: Boolean = false,
-    val optionsExtended: Boolean = false
+    val optionsExtended: Boolean = false,
+    val isOnHomeScreen: Boolean = false
 )
 
 sealed class ScreenState {

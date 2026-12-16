@@ -5,6 +5,8 @@ import ca.ilianokokoro.umihi.music.core.ApiResult
 import ca.ilianokokoro.umihi.music.data.database.AppDatabase
 import ca.ilianokokoro.umihi.music.data.datasources.SongDataSource
 import ca.ilianokokoro.umihi.music.extensions.toException
+import ca.ilianokokoro.umihi.music.models.SearchEntry
+import ca.ilianokokoro.umihi.music.models.SearchResults
 import ca.ilianokokoro.umihi.music.models.Song
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -46,6 +48,60 @@ class SongRepository(
                     )
                 )
             }
+        }.catch { e ->
+            emit(ApiResult.Error(e.toException()))
+        }.flowOn(Dispatchers.IO)
+    }
+
+    fun searchAll(
+        query: String,
+        videosOnly: Boolean = false,
+    ): Flow<ApiResult<SearchResults>> {
+        return flow {
+            emit(ApiResult.Loading)
+            val offlineMode = datastoreRepository?.getSettings()?.offlineMode == true
+            if (offlineMode) {
+                val localSongs = localSongDataSource?.searchDownloaded(query) ?: emptyList()
+                emit(
+                    ApiResult.Success(
+                        SearchResults(items = localSongs.map { SearchEntry.SongEntry(it) })
+                    )
+                )
+                return@flow
+            }
+
+            val results = if (videosOnly) {
+                SearchResults(
+                    items = songDataSource.searchVideos(query).map { SearchEntry.VideoEntry(it) }
+                )
+            } else {
+                songDataSource.searchAll(query)
+            }
+
+            val songIds = results.songs.map { it.youtubeId }
+            val localSongs = localSongDataSource
+                ?.getSongsByYoutubeIds(songIds)
+                .orEmpty()
+                .associateBy { it.youtubeId }
+
+            val enrichedItems = results.items.map { entry ->
+                if (entry is SearchEntry.SongEntry) {
+                    val local = localSongs[entry.song.youtubeId]
+                    if (local != null) {
+                        SearchEntry.SongEntry(
+                            entry.song.copy(
+                                thumbnailPath = local.thumbnailPath,
+                                audioFilePath = local.audioFilePath,
+                            )
+                        )
+                    } else {
+                        entry
+                    }
+                } else {
+                    entry
+                }
+            }
+            emit(ApiResult.Success(SearchResults(items = enrichedItems)))
         }.catch { e ->
             emit(ApiResult.Error(e.toException()))
         }.flowOn(Dispatchers.IO)

@@ -49,6 +49,7 @@ import ca.ilianokokoro.umihi.music.ui.components.LoadingAnimation
 import ca.ilianokokoro.umihi.music.ui.components.SquareImage
 import ca.ilianokokoro.umihi.music.ui.components.playlist.PlaylistListItem
 import ca.ilianokokoro.umihi.music.ui.components.song.SongListItem
+import ca.ilianokokoro.umihi.music.ui.components.song.VideoListItem
 import ca.ilianokokoro.umihi.music.ui.screens.playlist.components.ActionButtons
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -290,7 +291,45 @@ fun ArtistScreen(
                             }
                         }
 
-                        if (page.songs.isEmpty() && page.albums.isEmpty() && page.singles.isEmpty()) {
+                        if (page.videos.isNotEmpty()) {
+                            item {
+                                SectionTitle(
+                                    title = stringResource(R.string.videos_label),
+                                    modifier = Modifier.padding(
+                                        start = 16.dp,
+                                        end = 16.dp,
+                                        top = 20.dp,
+                                        bottom = 8.dp
+                                    )
+                                )
+                            }
+
+                            items(
+                                items = page.videos,
+                                key = { video -> "artist_video_${video.videoId}" }
+                            ) { video ->
+                                VideoListItem(
+                                    video = video,
+                                    onPress = {
+                                        PlayerManager.requestPlayerOpen()
+                                        artistViewModel.playVideo(video)
+                                    },
+                                    onChannelClick = video.channelId
+                                        ?.takeIf { it.isNotBlank() && it != artistId }
+                                        ?.let { id ->
+                                            {
+                                                onOpenArtist(
+                                                    id,
+                                                    video.channelName,
+                                                    null
+                                                )
+                                            }
+                                        }
+                                )
+                            }
+                        }
+
+                        if (page.songs.isEmpty() && page.albums.isEmpty() && page.singles.isEmpty() && page.videos.isEmpty()) {
                             item {
                                 Text(
                                     text = stringResource(R.string.no_results),

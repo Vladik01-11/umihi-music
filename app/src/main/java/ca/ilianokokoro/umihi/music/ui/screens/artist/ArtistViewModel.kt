@@ -15,6 +15,7 @@ import ca.ilianokokoro.umihi.music.data.repositories.DatastoreRepository
 import ca.ilianokokoro.umihi.music.models.Playlist
 import ca.ilianokokoro.umihi.music.models.PlaylistInfo
 import ca.ilianokokoro.umihi.music.models.Song
+import ca.ilianokokoro.umihi.music.models.VideoResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -100,6 +101,17 @@ class ArtistViewModel(
                 songs = songs
             ),
             index
+        )
+    }
+
+    fun playVideo(video: VideoResult) {
+        val page = (uiState.value.screenState as? ArtistScreenState.Success)?.artistPage ?: return
+        val videos = page.videos
+        if (videos.isEmpty()) return
+        val index = videos.indexOfFirst { it.videoId == video.videoId }.coerceAtLeast(0)
+        PlayerManager.playQueue(
+            mediaItems = videos.map { it.toSong().mediaItem },
+            startIndex = index
         )
     }
 

@@ -243,6 +243,10 @@ fun PlaylistScreen(
                                         onCancelDownload = playlistViewModel::cancelDownload,
                                         onUnhidePlaylist = playlistViewModel::unhidePlaylist,
                                         onHidePlaylist = { playlistViewModel.hidePlaylist(onBack) },
+                                        onAddToHome = playlistViewModel::addToHome,
+                                        onDeleteLocally = {
+                                            playlistViewModel.deleteLocalAlbum(onBack)
+                                        },
                                         onStartMix = {
                                             val playlistId = playlistInfo.info.id
                                             if (playlistId.isNotBlank()) {
@@ -254,7 +258,8 @@ fun PlaylistScreen(
                                         isLoading = uiState.screenState is ScreenState.Loading,
                                         playlist = playlistInfo,
                                         optionsExtended = uiState.optionsExtended,
-                                        onOptionsExtendedChange = playlistViewModel::setOptionsExtended
+                                        onOptionsExtendedChange = playlistViewModel::setOptionsExtended,
+                                        isOnHomeScreen = uiState.isOnHomeScreen
                                     )
                                 }
 

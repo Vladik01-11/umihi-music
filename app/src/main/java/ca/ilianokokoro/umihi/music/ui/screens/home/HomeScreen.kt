@@ -97,6 +97,19 @@ fun HomeScreen(
         animationSpec = tween(Constants.Animation.NAVIGATION_DURATION)
     )
 
+    val visibleHomePlaylistIds = remember(uiState.screenState) {
+        (uiState.screenState as? ScreenState.LoggedIn)
+            ?.playlistInfos
+            ?.filter { !it.hidden }
+            ?.map { it.id }
+            ?.toSet()
+            ?: emptySet()
+    }
+
+    LaunchedEffect(visibleHomePlaylistIds) {
+        sharedViewModel.setHomePlaylistIds(visibleHomePlaylistIds)
+    }
+
     LaunchedEffect(deletedPlaylistIds, playlistRefreshNeeded) {
         when {
             playlistRefreshNeeded -> {

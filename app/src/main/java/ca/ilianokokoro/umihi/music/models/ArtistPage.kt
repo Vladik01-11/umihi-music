@@ -10,4 +10,6 @@ data class ArtistPage(
     val songs: List<Song> = emptyList(),
     val albums: List<PlaylistInfo> = emptyList(),
     val singles: List<PlaylistInfo> = emptyList(),
+    val videos: List<VideoResult> = emptyList(),
+    val isProfile: Boolean = false,
 )
