@@ -73,3 +73,4 @@ fun rememberScreenUiConfig(current: NavKey): ScreenUiConfig {
         }
     }
 }
+
