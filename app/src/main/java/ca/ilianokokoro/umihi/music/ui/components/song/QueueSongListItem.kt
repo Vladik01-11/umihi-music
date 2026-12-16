@@ -24,6 +24,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import ca.ilianokokoro.umihi.music.R
 import ca.ilianokokoro.umihi.music.core.Constants
+import ca.ilianokokoro.umihi.music.models.ArtistLink
 import ca.ilianokokoro.umihi.music.models.Song
 import ca.ilianokokoro.umihi.music.ui.components.SquareImage
 import ca.ilianokokoro.umihi.music.ui.components.materialu.dropdown.DropdownItem
@@ -46,6 +47,8 @@ fun QueueSongListItem(
     onDragStarted: () -> Unit = {},
     onDragStopped: () -> Unit = {},
     onArtistClick: (() -> Unit)? = null,
+    onArtistLinkClick: ((ArtistLink) -> Unit)? = null,
+    artistLinksOverride: List<ArtistLink>? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
 
@@ -121,7 +124,12 @@ fun QueueSongListItem(
             }
         },
         supportingContent = {
-            SongSubtitle(song = song, onArtistClick = onArtistClick)
+            SongSubtitle(
+                song = song,
+                onArtistClick = onArtistClick,
+                onArtistLinkClick = onArtistLinkClick,
+                artistLinksOverride = artistLinksOverride
+            )
         },
         colors = if (isCurrentSong) {
             ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)

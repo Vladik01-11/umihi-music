@@ -19,6 +19,7 @@ import ca.ilianokokoro.umihi.music.data.database.AppDatabase
 import ca.ilianokokoro.umihi.music.data.repositories.DatastoreRepository
 import ca.ilianokokoro.umihi.music.data.repositories.DownloadRepository
 import ca.ilianokokoro.umihi.music.data.repositories.PlaylistRepository
+import ca.ilianokokoro.umihi.music.models.ArtistLinksCodec
 import ca.ilianokokoro.umihi.music.models.Playlist
 import ca.ilianokokoro.umihi.music.models.PlaylistInfo
 import ca.ilianokokoro.umihi.music.models.PlaylistType
@@ -531,13 +532,20 @@ class PlaylistViewModel(
         val enrichedSongs = playlist.songs.map { song ->
             val needsName = song.artists.isBlank() && name != null
             val needsId = song.artistId.isNullOrBlank() && id != null
+            val fallbackLinks = if (name != null && id != null) {
+                ArtistLinksCodec.single(name, id)
+            } else {
+                null
+            }
+            val needsLinks = song.artistLinks.isNullOrBlank() && fallbackLinks != null
             val needsThumb = song.thumbnailHref.isBlank() && cover != null
             val needsAlbumTitle = song.albumTitle.isNullOrBlank() && albumTitle != null && (name != null || id != null)
             val needsAlbumId = song.albumId.isNullOrBlank() && (name != null || id != null)
-            if (needsName || needsId || needsThumb || needsAlbumTitle || needsAlbumId) {
+            if (needsName || needsId || needsLinks || needsThumb || needsAlbumTitle || needsAlbumId) {
                 song.copy(
                     artists = if (needsName) name else song.artists,
                     artistId = if (needsId) id else song.artistId,
+                    artistLinks = if (needsLinks) fallbackLinks else song.artistLinks,
                     thumbnailHref = if (needsThumb) cover else song.thumbnailHref,
                     albumTitle = if (needsAlbumTitle) albumTitle else song.albumTitle,
                     albumId = if (needsAlbumId) playlist.info.id.takeIf { it.isNotBlank() } else song.albumId,

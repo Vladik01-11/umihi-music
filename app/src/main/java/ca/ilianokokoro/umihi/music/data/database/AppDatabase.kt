@@ -37,6 +37,10 @@ abstract class AppDatabase : RoomDatabase() {
             db.execSQL("ALTER TABLE songs ADD COLUMN albumTitle TEXT DEFAULT NULL")
         }
 
+        private val MIGRATION_16_17 = Migration(16, 17) { db ->
+            db.execSQL("ALTER TABLE songs ADD COLUMN artistLinks TEXT DEFAULT NULL")
+        }
+
         fun getInstance(context: Context): AppDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: buildDatabase(context).also { INSTANCE = it }
@@ -54,7 +58,7 @@ abstract class AppDatabase : RoomDatabase() {
                 context.applicationContext,
                 AppDatabase::class.java, Constants.Database.NAME
             )
-                .addMigrations(MIGRATION_15_16)
+                .addMigrations(MIGRATION_15_16, MIGRATION_16_17)
                 .fallbackToDestructiveMigration(dropAllTables = true)
                 .addCallback(object : Callback() {
                     override fun onDestructiveMigration(db: SupportSQLiteDatabase) {

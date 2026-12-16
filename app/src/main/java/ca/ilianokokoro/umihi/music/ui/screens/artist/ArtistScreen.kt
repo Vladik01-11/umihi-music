@@ -41,6 +41,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import ca.ilianokokoro.umihi.music.R
 import ca.ilianokokoro.umihi.music.core.Constants
 import ca.ilianokokoro.umihi.music.core.managers.PlayerManager
+import ca.ilianokokoro.umihi.music.extensions.resolvedArtistLinks
+import ca.ilianokokoro.umihi.music.models.ArtistLink
 import ca.ilianokokoro.umihi.music.ui.components.BackButton
 import ca.ilianokokoro.umihi.music.ui.components.ErrorMessage
 import ca.ilianokokoro.umihi.music.ui.components.LoadingAnimation
@@ -220,9 +222,16 @@ fun ArtistScreen(
                                         PlayerManager.requestPlayerOpen()
                                         PlayerManager.playMix(song)
                                     },
-                                    onArtistClick = song.artistId?.takeIf { it.isNotBlank() && it != artistId }?.let { id ->
-                                        { onOpenArtist(id, song.artists, null) }
-                                    }
+                                    artistLinksOverride = song.resolvedArtistLinks()
+                                        .filter { link -> link.id.isNotBlank() && link.id != artistId },
+                                    onArtistLinkClick = song.resolvedArtistLinks()
+                                        .filter { link -> link.id.isNotBlank() && link.id != artistId }
+                                        .takeIf { it.isNotEmpty() }
+                                        ?.let {
+                                            { link: ArtistLink ->
+                                                onOpenArtist(link.id, link.name, null)
+                                            }
+                                        }
                                 )
                             }
                         }

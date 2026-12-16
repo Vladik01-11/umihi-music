@@ -54,6 +54,8 @@ import ca.ilianokokoro.umihi.music.R
 import ca.ilianokokoro.umihi.music.core.Constants
 import ca.ilianokokoro.umihi.music.core.helpers.ComposeHelper
 import ca.ilianokokoro.umihi.music.core.managers.PlayerManager
+import ca.ilianokokoro.umihi.music.extensions.resolvedArtistLinks
+import ca.ilianokokoro.umihi.music.models.ArtistLink
 import ca.ilianokokoro.umihi.music.models.Song
 import ca.ilianokokoro.umihi.music.ui.components.SquareImage
 import ca.ilianokokoro.umihi.music.ui.components.bottomsheet.QueueBottomSheet
@@ -62,6 +64,7 @@ import ca.ilianokokoro.umihi.music.ui.components.bottomsheet.SpeedSelectorBottom
 import ca.ilianokokoro.umihi.music.ui.components.bottomsheet.VolumeBottomSheet
 import ca.ilianokokoro.umihi.music.ui.components.bottomsheet.addtoplaylist.AddToPlaylistBottomSheet
 import ca.ilianokokoro.umihi.music.ui.components.song.ExplicitBadge
+import ca.ilianokokoro.umihi.music.ui.components.song.buildArtistsAnnotatedString
 import ca.ilianokokoro.umihi.music.ui.icons.favorite
 import ca.ilianokokoro.umihi.music.ui.icons.favorite_border
 import ca.ilianokokoro.umihi.music.ui.icons.keyboard_arrow_down
@@ -92,6 +95,14 @@ fun PlayerScreen(
             {
                 onCollapse()
                 onOpenArtist(artistId, song.artists)
+            }
+        }
+    }
+    val openArtistLink: ((ArtistLink) -> Unit)? = currentSong?.let { song ->
+        song.resolvedArtistLinks().takeIf { it.isNotEmpty() }?.let {
+            { link: ArtistLink ->
+                onCollapse()
+                onOpenArtist(link.id, link.name)
             }
         }
     }
@@ -176,6 +187,7 @@ fun PlayerScreen(
                                         currentSong?.let { addToPlaylistSong = it }
                                     },
                                     onOpenArtist = openArtist,
+                                    onOpenArtistLink = openArtistLink,
                                     onOpenAlbum = openAlbum,
                                 )
 
@@ -245,6 +257,7 @@ fun PlayerScreen(
                                     currentSong?.let { addToPlaylistSong = it }
                                 },
                                 onOpenArtist = openArtist,
+                                onOpenArtistLink = openArtistLink,
                                 onOpenAlbum = openAlbum,
                             )
 
@@ -406,12 +419,17 @@ fun SongInfo(
     onShare: () -> Unit = {},
     onAddToPlaylist: () -> Unit = {},
     onOpenArtist: (() -> Unit)? = null,
+    onOpenArtistLink: ((ArtistLink) -> Unit)? = null,
     onOpenAlbum: (() -> Unit)? = null,
 ) {
     val haptic = LocalHapticFeedback.current
     val actionButtonInteractionSources =
         List(3) { ComposeHelper.rememberInteractionSource() }
-    val hasArtistLink = onOpenArtist != null && !song?.artistId.isNullOrBlank()
+    val artistLinks = remember(song?.artistLinks, song?.artistId, song?.artists) {
+        song?.resolvedArtistLinks().orEmpty()
+    }
+    val hasArtistLink = onOpenArtistLink != null && artistLinks.isNotEmpty()
+    val hasArtistClick = hasArtistLink || (onOpenArtist != null && !song?.artistId.isNullOrBlank())
     val hasAlbumLink = onOpenAlbum != null && !song?.albumId.isNullOrBlank()
 
     Row(
@@ -437,20 +455,37 @@ fun SongInfo(
                     modifier = Modifier.basicMarquee()
                 )
             }
+            val artistLinkColor = if (hasArtistClick) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            }
+            val artistLabel = remember(
+                song?.artists,
+                artistLinks,
+                hasArtistClick,
+                artistLinkColor,
+                onOpenArtist,
+                onOpenArtistLink
+            ) {
+                buildArtistsAnnotatedString(
+                    artistText = song?.artists.orEmpty(),
+                    links = artistLinks,
+                    color = artistLinkColor,
+                    tagPrefix = "player_artist",
+                    onClick = onOpenArtistLink,
+                )
+            }
             Text(
-                text = song?.artists ?: "",
+                text = artistLabel,
                 style = MaterialTheme.typography.bodyMedium.copy(
-                    color = if (hasArtistLink) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = FontWeight.Bold
                 ),
                 modifier = Modifier
                     .basicMarquee()
                     .then(
-                        if (hasArtistLink) {
+                        if (!hasArtistLink && onOpenArtist != null && !song?.artistId.isNullOrBlank()) {
                             Modifier.clickable { onOpenArtist?.invoke() }
                         } else {
                             Modifier

@@ -47,6 +47,8 @@ import ca.ilianokokoro.umihi.music.core.Constants
 import ca.ilianokokoro.umihi.music.core.managers.PlayerManager
 import ca.ilianokokoro.umihi.music.models.Playlist
 import ca.ilianokokoro.umihi.music.models.PlaylistInfo
+import ca.ilianokokoro.umihi.music.extensions.resolvedArtistLinks
+import ca.ilianokokoro.umihi.music.models.ArtistLink
 import ca.ilianokokoro.umihi.music.models.Song
 import ca.ilianokokoro.umihi.music.ui.components.BackButton
 import ca.ilianokokoro.umihi.music.ui.components.ErrorMessage
@@ -325,9 +327,13 @@ fun PlaylistScreen(
                                                     PlayerManager.requestPlayerOpen()
                                                     PlayerManager.playMix(song)
                                                 },
-                                                onArtistClick = song.artistId?.takeIf { it.isNotBlank() }?.let { artistId ->
-                                                    { onOpenArtist(artistId, song.artists) }
-                                                }
+                                                onArtistLinkClick = song.resolvedArtistLinks()
+                                                    .takeIf { it.isNotEmpty() }
+                                                    ?.let { links ->
+                                                        { link: ArtistLink ->
+                                                            onOpenArtist(link.id, link.name)
+                                                        }
+                                                    }
                                             )
                                         }
                                     } else {

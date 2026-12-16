@@ -14,6 +14,8 @@ import ca.ilianokokoro.umihi.music.data.database.AppDatabase
 import ca.ilianokokoro.umihi.music.extensions.getClientName
 import ca.ilianokokoro.umihi.music.extensions.toTimeString
 import ca.ilianokokoro.umihi.music.models.AddToPlaylistOption
+import ca.ilianokokoro.umihi.music.models.ArtistLink
+import ca.ilianokokoro.umihi.music.models.ArtistLinksCodec
 import ca.ilianokokoro.umihi.music.models.ArtistPage
 import ca.ilianokokoro.umihi.music.models.PlaylistInfo
 import ca.ilianokokoro.umihi.music.models.PlaylistType
@@ -82,6 +84,7 @@ object YoutubeDataExtractor {
     private data class SongColumnMeta(
         val text: String = "",
         val artistId: String? = null,
+        val artistLinks: List<ArtistLink> = emptyList(),
         val albumId: String? = null,
         val albumTitle: String? = null,
     )
@@ -101,12 +104,21 @@ object YoutubeDataExtractor {
         }
 
         val text = if (takeTextBeforeBullet) {
-            texts.takeWhile { !it.contains(" • ") }.joinToString("")
+            val builder = StringBuilder()
+            for (part in texts) {
+                if (part.contains(" • ")) {
+                    builder.append(part.substringBefore(" • "))
+                    break
+                }
+                builder.append(part)
+            }
+            builder.toString()
         } else {
             texts.joinToString("")
         }
 
         var artistId: String? = null
+        val artistLinks = mutableListOf<ArtistLink>()
         var albumId: String? = null
         var albumTitle: String? = null
         var seenBullet = false
@@ -114,10 +126,8 @@ object YoutubeDataExtractor {
         for (run in runs) {
             val runObj = run.safeObject() ?: continue
             val runText = runObj["text"]?.jsonPrimitive?.contentOrNull ?: continue
-            if (runText.contains(" • ")) {
-                seenBullet = true
-                continue
-            }
+            val hasBullet = runText.contains(" • ")
+            val beforeBullet = if (hasBullet) runText.substringBefore(" • ") else runText
 
             val browseEndpoint = runObj["navigationEndpoint"]
                 ?.safeObject()
@@ -137,16 +147,25 @@ object YoutubeDataExtractor {
                 ?.jsonPrimitive
                 ?.contentOrNull
 
-            if (browseId.isNullOrBlank()) continue
+            if (browseId.isNullOrBlank()) {
+                if (hasBullet) seenBullet = true
+                continue
+            }
 
             if (!seenBullet) {
-                if (artistId == null && (
-                            pageType == "MUSIC_PAGE_TYPE_ARTIST" ||
-                            pageType == "MUSIC_PAGE_TYPE_USER_CHANNEL" ||
-                            browseId.startsWith("UC")
-                            )
-                ) {
-                    artistId = browseId
+                val isArtist = pageType == "MUSIC_PAGE_TYPE_ARTIST" ||
+                    pageType == "MUSIC_PAGE_TYPE_USER_CHANNEL" ||
+                    browseId.startsWith("UC") ||
+                    browseId.startsWith("MPLA")
+                if (isArtist) {
+                    if (artistId == null) artistId = browseId
+                    val linkName = beforeBullet.trim()
+                    if (linkName.isNotBlank() && linkName.any { it.isLetterOrDigit() }) {
+                        val existing = artistLinks.indexOfFirst { it.id == browseId }
+                        if (existing == -1) {
+                            artistLinks.add(ArtistLink(name = linkName, id = browseId))
+                        }
+                    }
                 }
             } else {
                 if (albumId == null && (
@@ -155,14 +174,17 @@ object YoutubeDataExtractor {
                             )
                 ) {
                     albumId = browseId
-                    albumTitle = runText
+                    albumTitle = beforeBullet.trim()
                 }
             }
+
+            if (hasBullet) seenBullet = true
         }
 
         return SongColumnMeta(
             text = text,
             artistId = artistId,
+            artistLinks = artistLinks,
             albumId = albumId,
             albumTitle = albumTitle,
         )
@@ -912,6 +934,7 @@ object YoutubeDataExtractor {
                 ?: renderer["shortBylineText"]?.safeObject()
                     ?.get("runs")?.safeArray()
             val artistMeta = extractMetaFromRuns(bylineRuns)
+            val artistLinks = artistMeta.artistLinks
             val artists = artistMeta.text.ifBlank {
                 bylineRuns
                     ?.mapNotNull { run ->
@@ -939,6 +962,7 @@ object YoutubeDataExtractor {
                 thumbnailHref = getBestThumbnailUrl(renderer["thumbnail"]),
                 isAvailable = renderer["unplayableText"] == null,
                 artistId = artistMeta.artistId,
+                artistLinks = ArtistLinksCodec.encode(artistLinks),
                 albumId = artistMeta.albumId,
                 albumTitle = artistMeta.albumTitle,
             )
@@ -997,8 +1021,17 @@ object YoutubeDataExtractor {
                 if (shelfContents != null) {
                     for (item in shelfContents) {
                         val song = extractSong(item) ?: continue
-                        val enriched = if (song.artistId == null) {
-                            song.copy(artistId = artistId)
+                        val needsArtistId = song.artistId.isNullOrBlank()
+                        val needsArtistLinks = song.artistLinks.isNullOrBlank() && name.isNotBlank()
+                        val enriched = if (needsArtistId || needsArtistLinks) {
+                            song.copy(
+                                artistId = if (needsArtistId) artistId else song.artistId,
+                                artistLinks = if (needsArtistLinks) {
+                                    ArtistLinksCodec.single(name, artistId)
+                                } else {
+                                    song.artistLinks
+                                },
+                            )
                         } else {
                             song
                         }
@@ -1121,6 +1154,7 @@ object YoutubeDataExtractor {
             thumbnailHref = getBestThumbnailUrl(details?.get("thumbnail")),
             isExplicit = isExplicit,
             artistId = channelId,
+            artistLinks = ArtistLinksCodec.single(artists, channelId),
         )
     }
 
@@ -1128,6 +1162,7 @@ object YoutubeDataExtractor {
     private data class BrowseHeaderArtist(
         val name: String = "",
         val artistId: String? = null,
+        val links: List<ArtistLink> = emptyList(),
     )
 
     private fun extractArtistFromRuns(runs: List<JsonElement>?): BrowseHeaderArtist {
@@ -1135,6 +1170,7 @@ object YoutubeDataExtractor {
 
         // Pass 1: look for explicit artist links.
         val names = mutableListOf<String>()
+        val links = mutableListOf<ArtistLink>()
         var firstId: String? = null
         for (run in runs) {
             val runObj = run.safeObject() ?: continue
@@ -1167,8 +1203,18 @@ object YoutubeDataExtractor {
                 )
 
             if (isArtist) {
-                names.add(textVal)
+                val cleanName = textVal.substringBefore(" • ").trim()
+                names.add(cleanName)
                 if (firstId == null) firstId = browseId
+                if (cleanName.isNotBlank() && browseId != null) {
+                    val existing = links.indexOfFirst { it.id == browseId }
+                    if (existing == -1) {
+                        links.add(ArtistLink(name = cleanName, id = browseId))
+                    } else if (links[existing].name.isBlank()) {
+                        links[existing] = ArtistLink(name = cleanName, id = browseId)
+                    }
+                }
+                if (textVal.contains(" • ")) break
             } else if (names.isNotEmpty() && (textVal == " & " || textVal == ", " || textVal.trim() == "&")) {
                 names.add(textVal)
             } else if (names.isNotEmpty()) {
@@ -1176,7 +1222,11 @@ object YoutubeDataExtractor {
             }
         }
         if (names.isNotEmpty()) {
-            return BrowseHeaderArtist(name = names.joinToString("").trim(), artistId = firstId)
+            return BrowseHeaderArtist(
+                name = names.joinToString("").trim(),
+                artistId = firstId,
+                links = links,
+            )
         }
 
         // Pass 2: positional fallback for headers like
@@ -1228,7 +1278,12 @@ object YoutubeDataExtractor {
                         !id.startsWith("RD")
                 }
             }
-            return BrowseHeaderArtist(name = fallbackName, artistId = anyBrowseId)
+            return BrowseHeaderArtist(
+                name = fallbackName,
+                artistId = anyBrowseId,
+                links = anyBrowseId?.let { listOf(ArtistLink(name = fallbackName, id = it)) }
+                    .orEmpty(),
+            )
         }
 
         return BrowseHeaderArtist()
@@ -1328,18 +1383,22 @@ object YoutubeDataExtractor {
             headerAlbumTitle != null
         if (!hasAnyUsefulData) return songs
 
+        val encodedHeaderLinks = ArtistLinksCodec.encode(headerArtist.links)
+
         return songs.map { song ->
             val needsArtistName = song.artists.isBlank() && headerArtist.name.isNotBlank()
             val needsArtistId = song.artistId.isNullOrBlank() && !headerArtist.artistId.isNullOrBlank()
+            val needsArtistLinks = song.artistLinks.isNullOrBlank() && encodedHeaderLinks != null
             // For albums, use header cover as fallback for missing per-track thumbnails.
             // For non-albums, also fill missing thumbnails (better than empty) but don't set albumTitle.
             val needsThumb = song.thumbnailHref.isBlank() && headerThumb != null
             val needsAlbumTitle = isAlbumHeader && song.albumTitle.isNullOrBlank() && headerAlbumTitle != null
 
-            if (needsArtistName || needsArtistId || needsThumb || needsAlbumTitle) {
+            if (needsArtistName || needsArtistId || needsArtistLinks || needsThumb || needsAlbumTitle) {
                 song.copy(
                     artists = if (needsArtistName) headerArtist.name else song.artists,
                     artistId = if (needsArtistId) headerArtist.artistId else song.artistId,
+                    artistLinks = if (needsArtistLinks) encodedHeaderLinks else song.artistLinks,
                     thumbnailHref = if (needsThumb) headerThumb else song.thumbnailHref,
                     albumTitle = if (needsAlbumTitle) headerAlbumTitle else song.albumTitle,
                 )
@@ -1610,6 +1669,7 @@ object YoutubeDataExtractor {
             isLiked = isLiked,
             isAvailable = !unavailable,
             artistId = artistMeta.artistId,
+            artistLinks = ArtistLinksCodec.encode(artistMeta.artistLinks),
             albumId = artistMeta.albumId,
             albumTitle = artistMeta.albumTitle,
         ).also { song ->

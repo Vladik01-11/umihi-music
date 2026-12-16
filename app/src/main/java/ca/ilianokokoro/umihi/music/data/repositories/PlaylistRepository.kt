@@ -321,6 +321,7 @@ class PlaylistRepository(application: Application) {
                     duration = localCopy.duration.ifBlank { remoteSong.duration },
                     thumbnailHref = localCopy.thumbnailHref.ifBlank { remoteSong.thumbnailHref },
                     artistId = localCopy.artistId?.takeIf { it.isNotBlank() } ?: remoteSong.artistId,
+                    artistLinks = remoteSong.artistLinks?.takeIf { it.isNotBlank() } ?: localCopy.artistLinks,
                     albumId = localCopy.albumId?.takeIf { it.isNotBlank() } ?: remoteSong.albumId,
                     albumTitle = localCopy.albumTitle?.takeIf { it.isNotBlank() } ?: remoteSong.albumTitle,
                     isExplicit = localCopy.isExplicit || remoteSong.isExplicit,

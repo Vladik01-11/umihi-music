@@ -10,17 +10,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ca.ilianokokoro.umihi.music.R
+import ca.ilianokokoro.umihi.music.extensions.resolvedArtistLinks
+import ca.ilianokokoro.umihi.music.models.ArtistLink
 import ca.ilianokokoro.umihi.music.models.Song
 import ca.ilianokokoro.umihi.music.ui.icons.download_for_offline
 
@@ -63,13 +61,19 @@ fun SongSubtitle(
     song: Song,
     modifier: Modifier = Modifier,
     onArtistClick: (() -> Unit)? = null,
+    onArtistLinkClick: ((ArtistLink) -> Unit)? = null,
+    artistLinksOverride: List<ArtistLink>? = null,
 ) {
     val dot = stringResource(R.string.dot)
     val artistText = song.artists
+    val artistLinks = remember(song.artistLinks, song.artistId, artistText, artistLinksOverride) {
+        artistLinksOverride ?: song.resolvedArtistLinks()
+    }
     val durationText = song.duration
     val isDownloaded = song.downloaded
     val isExplicit = song.isExplicit
-    val artistColor = if (onArtistClick != null) {
+    val clickable = onArtistLinkClick != null && artistLinks.isNotEmpty()
+    val artistColor = if (clickable || onArtistClick != null) {
         MaterialTheme.colorScheme.primary
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
@@ -77,10 +81,12 @@ fun SongSubtitle(
 
     val label = remember(
         artistText,
+        artistLinks,
         durationText,
         isDownloaded,
         isExplicit,
         onArtistClick,
+        onArtistLinkClick,
         artistColor
     ) {
         buildAnnotatedString {
@@ -93,18 +99,28 @@ fun SongSubtitle(
                 append(" ")
             }
 
-            if (onArtistClick != null && artistText.isNotBlank()) {
-                withLink(
-                    LinkAnnotation.Clickable(
-                        tag = "artist",
-                        styles = TextLinkStyles(style = SpanStyle(color = artistColor)),
-                        linkInteractionListener = { _ -> onArtistClick() }
+            when {
+                clickable && onArtistLinkClick != null -> {
+                    appendArtistsWithLinks(
+                        artistText = artistText,
+                        links = artistLinks,
+                        color = artistColor,
+                        tagPrefix = "artist",
+                        onClick = onArtistLinkClick,
                     )
-                ) {
-                    append(artistText)
                 }
-            } else {
-                append(artistText)
+
+                onArtistClick != null && artistText.isNotBlank() -> {
+                    appendArtistsWithLinks(
+                        artistText = artistText,
+                        links = listOf(ArtistLink(name = artistText, id = "artist")),
+                        color = artistColor,
+                        tagPrefix = "artist",
+                        onClick = { _ -> onArtistClick() },
+                    )
+                }
+
+                else -> append(artistText)
             }
 
             append(" $dot $durationText")

@@ -30,6 +30,7 @@ fun MediaItem?.toSong(): Song {
         isLiked = this?.mediaMetadata?.isLiked,
         isAvailable = isAvailable,
         artistId = extras?.getString(Constants.ExoPlayer.SongMetadata.ARTIST_ID)?.takeIf { it.isNotBlank() },
+        artistLinks = extras?.getString(Constants.ExoPlayer.SongMetadata.ARTIST_LINKS)?.takeIf { it.isNotBlank() },
         albumId = extras?.getString(Constants.ExoPlayer.SongMetadata.ALBUM_ID)?.takeIf { it.isNotBlank() },
         albumTitle = extras?.getString(Constants.ExoPlayer.SongMetadata.ALBUM_TITLE)?.takeIf { it.isNotBlank() }
             ?: this?.mediaMetadata?.albumTitle?.toString()?.takeIf { it.isNotBlank() },

@@ -46,6 +46,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import ca.ilianokokoro.umihi.music.R
 import ca.ilianokokoro.umihi.music.core.Constants
 import ca.ilianokokoro.umihi.music.core.managers.PlayerManager
+import ca.ilianokokoro.umihi.music.extensions.resolvedArtistLinks
+import ca.ilianokokoro.umihi.music.models.ArtistLink
 import ca.ilianokokoro.umihi.music.models.Song
 import ca.ilianokokoro.umihi.music.ui.components.ErrorMessage
 import ca.ilianokokoro.umihi.music.ui.components.LoadingAnimation
@@ -268,9 +270,13 @@ fun SearchScreenContent(
                                     PlayerManager.requestPlayerOpen()
                                     PlayerManager.playMix(song)
                                 },
-                                onArtistClick = song.artistId?.takeIf { it.isNotBlank() }?.let { artistId ->
-                                    { onOpenArtist(artistId, song.artists) }
-                                }
+                                onArtistLinkClick = song.resolvedArtistLinks()
+                                    .takeIf { it.isNotEmpty() }
+                                    ?.let { links ->
+                                        { link: ArtistLink ->
+                                            onOpenArtist(link.id, link.name)
+                                        }
+                                    }
                             )
                         }
                     }

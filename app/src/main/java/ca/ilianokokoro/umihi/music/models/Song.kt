@@ -40,6 +40,7 @@ data class Song(
     val isLiked: Boolean? = null,
     val isAvailable: Boolean = true,
     val artistId: String? = null,
+    val artistLinks: String? = null,
     val albumId: String? = null,
     val albumTitle: String? = null,
 ) {
@@ -53,6 +54,7 @@ data class Song(
             extras.putString(Constants.ExoPlayer.SongMetadata.UID, Uuid.random().toString())
             extras.putBoolean(Constants.ExoPlayer.SongMetadata.PLAYABLE, isAvailable)
             extras.putString(Constants.ExoPlayer.SongMetadata.ARTIST_ID, artistId)
+            extras.putString(Constants.ExoPlayer.SongMetadata.ARTIST_LINKS, artistLinks)
             extras.putString(Constants.ExoPlayer.SongMetadata.ALBUM_ID, albumId)
             extras.putString(Constants.ExoPlayer.SongMetadata.ALBUM_TITLE, albumTitle)
             if (isExplicit) {

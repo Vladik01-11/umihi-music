@@ -461,6 +461,9 @@ class PlaybackService : MediaLibraryService() {
         val mergedArtistId = extras.getString(Constants.ExoPlayer.SongMetadata.ARTIST_ID)
             ?.takeIf { it.isNotBlank() }
             ?: fetchedSong?.artistId?.takeIf { it.isNotBlank() }
+        val mergedArtistLinks = extras.getString(Constants.ExoPlayer.SongMetadata.ARTIST_LINKS)
+            ?.takeIf { it.isNotBlank() }
+            ?: fetchedSong?.artistLinks?.takeIf { it.isNotBlank() }
         val mergedAlbumId = extras.getString(Constants.ExoPlayer.SongMetadata.ALBUM_ID)
             ?.takeIf { it.isNotBlank() }
             ?: fetchedSong?.albumId?.takeIf { it.isNotBlank() }
@@ -470,6 +473,9 @@ class PlaybackService : MediaLibraryService() {
 
         if (!mergedArtistId.isNullOrBlank()) {
             extras.putString(Constants.ExoPlayer.SongMetadata.ARTIST_ID, mergedArtistId)
+        }
+        if (!mergedArtistLinks.isNullOrBlank()) {
+            extras.putString(Constants.ExoPlayer.SongMetadata.ARTIST_LINKS, mergedArtistLinks)
         }
         if (!mergedAlbumId.isNullOrBlank()) {
             extras.putString(Constants.ExoPlayer.SongMetadata.ALBUM_ID, mergedAlbumId)
