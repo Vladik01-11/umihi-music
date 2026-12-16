@@ -90,6 +90,11 @@ object YoutubeDataExtractor {
         val albumTitle: String? = null,
     )
 
+    private data class AlbumColumnHit(
+        val browseId: String,
+        val title: String? = null,
+    )
+
     fun getSongInfo(songMap: JsonElement, songInfoIndex: SongInfoType): String {
         return extractSongColumnMeta(songMap, songInfoIndex).text
     }
@@ -223,26 +228,36 @@ object YoutubeDataExtractor {
             return base
         }
 
-        // Fallback: sometimes album is in a third flex column.
-        val albumColumnRuns = songMap.safeObject()
-            ?.get("flexColumns")
-            ?.safeArray()
-            ?.getOrNull(2)
-            ?.safeObject()
-            ?.get("musicResponsiveListItemFlexColumnRenderer")
-            ?.safeObject()
-            ?.get("text")
-            ?.safeObject()
-            ?.get("runs")
-            ?.safeArray()
-            ?: return base
-
-        val albumMeta = extractMetaFromRuns(albumColumnRuns, takeTextBeforeBullet = false)
-        return if (albumMeta.albumId != null) {
-            base.copy(albumId = albumMeta.albumId, albumTitle = albumMeta.albumTitle)
-        } else {
-            base
+        // Fallback: rows from an artist page keep the album in its own column (the 4th one) with
+        // no bullet separator, so scan every column after the artist one for an album browse id.
+        val flexColumns = songMap.safeObject()?.get("flexColumns")?.safeArray() ?: return base
+        for (index in 2 until flexColumns.size) {
+            val runs = flexColumns.getOrNull(index)?.safeObject()
+                ?.get("musicResponsiveListItemFlexColumnRenderer")?.safeObject()
+                ?.get("text")?.safeObject()
+                ?.get("runs")?.safeArray()
+                ?: continue
+            val albumRun = runs.firstNotNullOfOrNull { run ->
+                val runObj = run.safeObject() ?: return@firstNotNullOfOrNull null
+                val browse = runObj["navigationEndpoint"]?.safeObject()
+                    ?.get("browseEndpoint")?.safeObject()
+                val browseId = browse?.get("browseId")?.jsonPrimitive?.contentOrNull
+                val pageType = browse
+                    ?.get("browseEndpointContextSupportedConfigs")?.safeObject()
+                    ?.get("browseEndpointContextMusicConfig")?.safeObject()
+                    ?.get("pageType")?.jsonPrimitive?.contentOrNull
+                val isAlbum = pageType == "MUSIC_PAGE_TYPE_ALBUM" ||
+                    (browseId != null && browseId.startsWith("MPREb"))
+                if (!isAlbum || browseId == null) return@firstNotNullOfOrNull null
+                val title = runObj["text"]?.jsonPrimitive?.contentOrNull?.trim()
+                AlbumColumnHit(browseId = browseId, title = title)
+            } ?: continue
+            return base.copy(
+                albumId = albumRun.browseId,
+                albumTitle = albumRun.title?.takeIf { it.isNotBlank() },
+            )
         }
+        return base
     }
 
     suspend fun extractPlaylists(
@@ -1355,31 +1370,95 @@ object YoutubeDataExtractor {
         return BrowseHeaderArtist()
     }
 
-    private fun extractBrowsePageArtist(json: JsonObject): BrowseHeaderArtist {
-        val header = json["header"]?.safeObject()
+    private val headerRendererKeys = listOf(
+        "musicDetailHeaderRenderer",
+        "musicResponsiveHeaderRenderer",
+        "musicEditablePlaylistDetailHeaderRenderer",
+        "musicImmersiveHeaderRenderer",
+        "musicVisualHeaderRenderer",
+    )
 
-        val detailHeader = header?.get("musicDetailHeaderRenderer")?.safeObject()
-        if (detailHeader != null) {
-            val subtitleRuns = detailHeader["subtitle"]?.safeObject()?.get("runs")?.safeArray()
-            val artist = extractArtistFromRuns(subtitleRuns)
-            if (artist.name.isNotBlank()) return artist
+    /**
+     * Returns containers holding the page header renderer. Artist pages keep it at the top level
+     * (`json["header"]`), while album and playlist pages put it inside the first tab:
+     * `contents.twoColumnBrowseResultsRenderer.tabs[0]...sectionListRenderer.contents[]`.
+     */
+    private fun browseHeaderContainers(json: JsonObject): List<JsonObject> {
+        val containers = mutableListOf<JsonObject>()
+        json["header"]?.safeObject()?.let { containers.add(it) }
 
-            val secondSubtitleRuns = detailHeader["secondSubtitle"]?.safeObject()?.get("runs")?.safeArray()
-            val artist2 = extractArtistFromRuns(secondSubtitleRuns)
-            if (artist2.name.isNotBlank()) return artist2
+        val contents = json["contents"]?.safeObject() ?: return containers
+        val browse = contents["twoColumnBrowseResultsRenderer"]?.safeObject()
+            ?: contents["singleColumnBrowseResultsRenderer"]?.safeObject()
+            ?: return containers
+        val tabs = browse["tabs"]?.safeArray() ?: return containers
+
+        tabs.forEach { tab ->
+            val sections = tab.safeObject()
+                ?.get("tabRenderer")?.safeObject()
+                ?.get("content")?.safeObject()
+                ?.get("sectionListRenderer")?.safeObject()
+                ?.get("contents")?.safeArray()
+                ?: return@forEach
+            val headerSection = sections.firstNotNullOfOrNull { section ->
+                val sectionObj = section.safeObject() ?: return@firstNotNullOfOrNull null
+                if (headerRendererKeys.any { key -> sectionObj[key] != null }) sectionObj else null
+            }
+            if (headerSection != null) containers.add(headerSection)
         }
+        return containers
+    }
 
-        val responsiveHeader = header?.get("musicResponsiveHeaderRenderer")?.safeObject()
-            ?: header?.get("musicImmersiveHeaderRenderer")?.safeObject()
-            ?: header?.get("musicVisualHeaderRenderer")?.safeObject()
-        if (responsiveHeader != null) {
-            val straplineRuns = responsiveHeader["straplineTextOne"]?.safeObject()?.get("runs")?.safeArray()
-            val artist = extractArtistFromRuns(straplineRuns)
-            if (artist.name.isNotBlank()) return artist
+    /** Browse id of the page itself (only album pages: `MPREb...`), from GFEEDBACK service params. */
+    private fun extractBrowsePageId(json: JsonObject): String? {
+        val services = json["responseContext"]?.safeObject()
+            ?.get("serviceTrackingParams")?.safeArray() ?: return null
 
-            val subtitleRuns = responsiveHeader["subtitle"]?.safeObject()?.get("runs")?.safeArray()
-            val artist2 = extractArtistFromRuns(subtitleRuns)
-            if (artist2.name.isNotBlank()) return artist2
+        for (service in services) {
+            val serviceObj = service.safeObject() ?: continue
+            if (serviceObj["service"]?.jsonPrimitive?.contentOrNull != "GFEEDBACK") {
+                continue
+            }
+            val params = serviceObj["params"]?.safeArray() ?: continue
+            for (param in params) {
+                val paramObj = param.safeObject() ?: continue
+                if (paramObj["key"]?.jsonPrimitive?.contentOrNull != "browse_id") {
+                    continue
+                }
+                val value = paramObj["value"]?.jsonPrimitive?.contentOrNull ?: continue
+                if (value.startsWith("MPREb")) {
+                    return value
+                }
+            }
+        }
+        return null
+    }
+
+    private fun extractBrowsePageArtist(json: JsonObject): BrowseHeaderArtist {
+        for (header in browseHeaderContainers(json)) {
+            val detailHeader = header["musicDetailHeaderRenderer"]?.safeObject()
+            if (detailHeader != null) {
+                val subtitleRuns = detailHeader["subtitle"]?.safeObject()?.get("runs")?.safeArray()
+                val artist = extractArtistFromRuns(subtitleRuns)
+                if (artist.name.isNotBlank()) return artist
+
+                val secondSubtitleRuns = detailHeader["secondSubtitle"]?.safeObject()?.get("runs")?.safeArray()
+                val artist2 = extractArtistFromRuns(secondSubtitleRuns)
+                if (artist2.name.isNotBlank()) return artist2
+            }
+
+            val responsiveHeader = header["musicResponsiveHeaderRenderer"]?.safeObject()
+                ?: header["musicImmersiveHeaderRenderer"]?.safeObject()
+                ?: header["musicVisualHeaderRenderer"]?.safeObject()
+            if (responsiveHeader != null) {
+                val straplineRuns = responsiveHeader["straplineTextOne"]?.safeObject()?.get("runs")?.safeArray()
+                val artist = extractArtistFromRuns(straplineRuns)
+                if (artist.name.isNotBlank()) return artist
+
+                val subtitleRuns = responsiveHeader["subtitle"]?.safeObject()?.get("runs")?.safeArray()
+                val artist2 = extractArtistFromRuns(subtitleRuns)
+                if (artist2.name.isNotBlank()) return artist2
+            }
         }
 
         return BrowseHeaderArtist()
@@ -1388,12 +1467,18 @@ object YoutubeDataExtractor {
     private fun enrichSongsWithBrowseHeader(json: JsonObject, songs: List<Song>): List<Song> {
         if (songs.isEmpty()) return songs
 
-        val header = json["header"]?.safeObject()
-        val detailHeader = header?.get("musicDetailHeaderRenderer")?.safeObject()
-        val responsiveHeader = header?.get("musicResponsiveHeaderRenderer")?.safeObject()
-        val editableHeader = header?.get("musicEditablePlaylistDetailHeaderRenderer")?.safeObject()
-            ?.get("header")?.safeObject()
-            ?.get("musicResponsiveHeaderRenderer")?.safeObject()
+        val headerContainers = browseHeaderContainers(json)
+        val detailHeader = headerContainers.firstNotNullOfOrNull {
+            it["musicDetailHeaderRenderer"]?.safeObject()
+        }
+        val responsiveHeader = headerContainers.firstNotNullOfOrNull {
+            it["musicResponsiveHeaderRenderer"]?.safeObject()
+        }
+        val editableHeader = headerContainers.firstNotNullOfOrNull {
+            it["musicEditablePlaylistDetailHeaderRenderer"]?.safeObject()
+                ?.get("header")?.safeObject()
+                ?.get("musicResponsiveHeaderRenderer")?.safeObject()
+        }
 
         val headerRenderer = detailHeader ?: responsiveHeader ?: editableHeader
 
@@ -1404,24 +1489,34 @@ object YoutubeDataExtractor {
         val subtitleTexts = subtitleRuns?.mapNotNull {
             it.safeObject()?.get("text")?.jsonPrimitive?.contentOrNull
         } ?: emptyList()
-        val subtitleLower = subtitleTexts.joinToString("").lowercase()
-        val firstSubtitle = subtitleTexts.firstOrNull()?.trim()?.lowercase().orEmpty()
+        val firstSubtitle = subtitleTexts.firstOrNull()
+            ?.substringBefore("•")
+            ?.trim()
+            ?.lowercase()
+            .orEmpty()
 
+        // Only the leading label ("Album", "Single", "EP") identifies an album page. Matching the
+        // whole subtitle is unsafe: a playlist's subtitle contains the owner name and the song
+        // count, so words like "ep" or "album" could occur there by accident.
+        val isAlbumLabel = firstSubtitle == "ep" ||
+            firstSubtitle.contains("album") ||
+            firstSubtitle.contains("single") ||
+            firstSubtitle.contains("альбом") ||
+            firstSubtitle.contains("сингл")
         val isAlbumHeader = when {
             detailHeader != null -> true
-            responsiveHeader != null -> {
-                firstSubtitle in listOf("album", "single", "ep", "альбом", "сингл", "мини-альбом") ||
-                    subtitleLower.contains("album") ||
-                    subtitleLower.contains("альбом") ||
-                    subtitleLower.contains("single") ||
-                    subtitleLower.contains("сингл") ||
-                    subtitleLower.contains("ep") ||
-                    subtitleLower.contains("мини-альбом")
-            }
+            responsiveHeader != null -> isAlbumLabel
             else -> false
         }
 
-        val headerArtist = extractBrowsePageArtist(json)
+        // The header of a playlist page names the playlist owner (a user channel), not the
+        // artist of every song, so only album/single/EP pages may fill in track artists.
+        val headerArtist = if (isAlbumHeader) {
+            extractBrowsePageArtist(json)
+        } else {
+            BrowseHeaderArtist()
+        }
+        val pageAlbumId = if (isAlbumHeader) extractBrowsePageId(json) else null
 
         val thumbSource = headerRenderer?.get("thumbnail")
             ?: headerRenderer?.get("foregroundThumbnail")
@@ -1433,11 +1528,10 @@ object YoutubeDataExtractor {
             ?.safeArray()
         val headerAlbumTitle = if (isAlbumHeader) {
             titleRuns
-                ?.firstOrNull()
-                ?.safeObject()
-                ?.get("text")
-                ?.jsonPrimitive
-                ?.contentOrNull
+                ?.mapNotNull { run ->
+                    run.safeObject()?.get("text")?.jsonPrimitive?.contentOrNull
+                }
+                ?.joinToString("")
                 ?.takeIf { it.isNotBlank() }
         } else {
             null
@@ -1446,7 +1540,8 @@ object YoutubeDataExtractor {
         val hasAnyUsefulData = headerArtist.name.isNotBlank() ||
             headerArtist.artistId != null ||
             headerThumb != null ||
-            headerAlbumTitle != null
+            headerAlbumTitle != null ||
+            pageAlbumId != null
         if (!hasAnyUsefulData) return songs
 
         val encodedHeaderLinks = ArtistLinksCodec.encode(headerArtist.links)
@@ -1459,14 +1554,16 @@ object YoutubeDataExtractor {
             // For non-albums, also fill missing thumbnails (better than empty) but don't set albumTitle.
             val needsThumb = song.thumbnailHref.isBlank() && headerThumb != null
             val needsAlbumTitle = isAlbumHeader && song.albumTitle.isNullOrBlank() && headerAlbumTitle != null
+            val needsAlbumId = isAlbumHeader && song.albumId.isNullOrBlank() && pageAlbumId != null
 
-            if (needsArtistName || needsArtistId || needsArtistLinks || needsThumb || needsAlbumTitle) {
+            if (needsArtistName || needsArtistId || needsArtistLinks || needsThumb || needsAlbumTitle || needsAlbumId) {
                 song.copy(
                     artists = if (needsArtistName) headerArtist.name else song.artists,
                     artistId = if (needsArtistId) headerArtist.artistId else song.artistId,
                     artistLinks = if (needsArtistLinks) encodedHeaderLinks else song.artistLinks,
                     thumbnailHref = if (needsThumb) headerThumb else song.thumbnailHref,
                     albumTitle = if (needsAlbumTitle) headerAlbumTitle else song.albumTitle,
+                    albumId = if (needsAlbumId) pageAlbumId else song.albumId,
                 )
             } else {
                 song
