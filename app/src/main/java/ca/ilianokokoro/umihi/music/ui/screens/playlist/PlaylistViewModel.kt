@@ -43,7 +43,7 @@ class PlaylistViewModel(
     private val _uiState = MutableStateFlow(
         PlaylistState(
             screenState = PlaylistCache.get(playlistInfo.id)?.let { cachedPlaylist ->
-                ScreenState.Success(cachedPlaylist)
+                ScreenState.Success(enrichPlaylistSongs(cachedPlaylist))
             } ?: ScreenState.Loading(playlistInfo)
         )
     )
@@ -465,7 +465,7 @@ class PlaylistViewModel(
                     )
                 }
                 if (apiResult is ApiResult.Success) {
-                    PlaylistCache.put(apiResult.data)
+                    PlaylistCache.put(enrichPlaylistSongs(apiResult.data))
                 }
             }
         } catch (ex: Exception) {
@@ -501,7 +501,7 @@ class PlaylistViewModel(
                 }
             } ?: remoteSong
         }
-        return oldPlaylist.copy(songs = mergedSongs)
+        return enrichPlaylistSongs(oldPlaylist.copy(songs = mergedSongs))
     }
 
     private fun getPlaylist(): Playlist? {

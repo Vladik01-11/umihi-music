@@ -26,6 +26,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -111,19 +112,35 @@ fun ExpandablePlayer(
 
         var savedAnchor by rememberSaveable { mutableStateOf(PlayerAnchor.Collapsed) }
 
-        val state = remember(collapsedPx, dismissedPx) {
+        val anchors = remember(collapsedPx, dismissedPx) {
+            DraggableAnchors<PlayerAnchor> {
+                PlayerAnchor.Expanded at 0f
+                PlayerAnchor.Collapsed at collapsedPx
+                PlayerAnchor.Dismissed at dismissedPx
+            }
+        }
+
+        // Keep a single AnchoredDraggableState for the whole lifetime of the player and only move
+        // the anchors when the available height changes (e.g. when the bottom bar slides away
+        // after navigating to an artist/album from the expanded player). Recreating the state
+        // here (as `remember(collapsedPx, dismissedPx)`) reset it back to `savedAnchor` — which
+        // is `Expanded` right after calling onCollapse() — and made the player visibly close and
+        // re-open during that transition.
+        val state = remember {
             AnchoredDraggableState(
                 initialValue = if (savedAnchor == PlayerAnchor.Dismissed) {
                     PlayerAnchor.Collapsed
                 } else {
                     savedAnchor
                 },
-                anchors = DraggableAnchors {
-                    PlayerAnchor.Expanded at 0f
-                    PlayerAnchor.Collapsed at collapsedPx
-                    PlayerAnchor.Dismissed at dismissedPx
-                },
+                anchors = anchors,
             )
+        }
+
+        SideEffect {
+            // Follow the size change without resetting progress: keeps the current offset and
+            // target, so an in-flight collapse/expand animation continues smoothly.
+            state.updateAnchors(anchors, state.targetValue)
         }
 
         val offset by remember(state, collapsedPx) {
