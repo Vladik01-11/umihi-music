@@ -28,13 +28,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import android.content.Intent
 import ca.ilianokokoro.umihi.music.R
 import ca.ilianokokoro.umihi.music.models.Playlist
+import ca.ilianokokoro.umihi.music.models.PlaylistInfo
 import ca.ilianokokoro.umihi.music.models.PlaylistType
 import ca.ilianokokoro.umihi.music.ui.components.SquareImage
 import ca.ilianokokoro.umihi.music.ui.components.materialu.dropdown.DropdownItem
@@ -48,6 +51,7 @@ import ca.ilianokokoro.umihi.music.ui.icons.file_download_off
 import ca.ilianokokoro.umihi.music.ui.icons.home
 import ca.ilianokokoro.umihi.music.ui.icons.more_vert
 import ca.ilianokokoro.umihi.music.ui.icons.sensors
+import ca.ilianokokoro.umihi.music.ui.icons.share
 import ca.ilianokokoro.umihi.music.ui.icons.visibility
 import ca.ilianokokoro.umihi.music.ui.icons.visibility_off
 
@@ -82,6 +86,8 @@ fun PlaylistInfo(
     val showRemoveFromLibraryDialog = remember { mutableStateOf(false) }
     val isAlbum = playlist.info.isAlbumOrSingle
     val showAddToHome = isAlbum && !isOnHomeScreen
+    val context = LocalContext.current
+    val shareUrl = remember(playlist.info.id) { playlist.info.shareableWebUrl() }
 
     LaunchedEffect(songsCount) {
         animatedCount = songsCount
@@ -187,6 +193,37 @@ fun PlaylistInfo(
                                 imageVector = sensors,
                                 contentDescription = stringResource(R.string.mix_start),
                             )
+                        }
+
+                        if (shareUrl != null) {
+                            FilledIconButton(
+                                onClick = {
+                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_SUBJECT, playlist.info.title)
+                                        putExtra(
+                                            Intent.EXTRA_TEXT,
+                                            "${playlist.info.title}\n$shareUrl"
+                                        )
+                                    }
+                                    context.startActivity(
+                                        Intent.createChooser(
+                                            shareIntent,
+                                            context.getString(R.string.share)
+                                        )
+                                    )
+                                },
+                                shapes = IconButtonDefaults.shapes(),
+                                colors = IconButtonDefaults.filledIconButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    contentColor = MaterialTheme.colorScheme.onSurface
+                                ),
+                            ) {
+                                Icon(
+                                    imageVector = share,
+                                    contentDescription = stringResource(R.string.share),
+                                )
+                            }
                         }
                     }
 
@@ -406,4 +443,14 @@ fun PlaylistInfo(
         )
     }
 
+}
+
+/** Share only real, externally addressable albums and regular playlists; omit mixes, liked and system lists. */
+private fun PlaylistInfo.shareableWebUrl(): String? {
+    val canonicalId = id.removePrefix("VL")
+    return when {
+        canonicalId.startsWith("MPREb") -> "https://music.youtube.com/browse/$canonicalId"
+        canonicalId.startsWith("PL") -> "https://www.youtube.com/playlist?list=$canonicalId"
+        else -> null
+    }
 }

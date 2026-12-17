@@ -224,6 +224,15 @@ fun ArtistScreen(
                                         PlayerManager.requestPlayerOpen()
                                         PlayerManager.playMix(song)
                                     },
+                                    onOpenAlbum = song.albumId?.takeIf { it.isNotBlank() }?.let { albumId ->
+                                        {
+                                            onOpenAlbum(
+                                                albumId,
+                                                song.albumTitle?.takeIf { it.isNotBlank() } ?: song.title,
+                                                null
+                                            )
+                                        }
+                                    },
                                     artistLinksOverride = song.resolvedArtistLinks()
                                         .filter { link -> link.id.isNotBlank() && link.id != artistId },
                                     onArtistLinkClick = song.resolvedArtistLinks()

@@ -302,6 +302,15 @@ fun SearchScreenContent(
                                             PlayerManager.requestPlayerOpen()
                                             PlayerManager.playMix(song)
                                         },
+                                        onOpenAlbum = song.albumId?.takeIf { it.isNotBlank() }?.let { albumId ->
+                                            {
+                                                onOpenAlbum(
+                                                    albumId,
+                                                    song.albumTitle?.takeIf { it.isNotBlank() } ?: song.title,
+                                                    null
+                                                )
+                                            }
+                                        },
                                         onArtistLinkClick = song.resolvedArtistLinks()
                                             .takeIf { it.isNotEmpty() }
                                             ?.let { links ->

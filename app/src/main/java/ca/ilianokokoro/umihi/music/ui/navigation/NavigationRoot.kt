@@ -223,6 +223,22 @@ fun NavigationRoot(modifier: Modifier = Modifier) {
                                 onOpenArtist = { artistId, artistName ->
                                     openArtist(artistId, artistName, null)
                                 },
+                                onOpenAlbum = { albumId, albumTitle, albumThumbnailHref ->
+                                    if (albumId.isNotBlank()) {
+                                        val last = backStack.lastOrNull()
+                                        if (last !is PlaylistScreenKey || last.playlistInfo.id != albumId) {
+                                            backStack.add(
+                                                PlaylistScreenKey(
+                                                    playlistInfo = PlaylistInfo(
+                                                        id = albumId,
+                                                        title = albumTitle,
+                                                        coverHref = albumThumbnailHref.orEmpty()
+                                                    )
+                                                )
+                                            )
+                                        }
+                                    }
+                                },
                                 application = app
                             )
                         }
