@@ -245,6 +245,7 @@ fun HomeScreen(
                                     paddingValues = paddingValues,
                                     playlists = playlists,
                                     onPlaylistPressed = onPlaylistPressed,
+                                    application = application,
                                     topbar = topbar
                                 )
                             }
@@ -338,6 +339,7 @@ fun ListPlaylistView(
     paddingValues: PaddingValues,
     playlists: List<PlaylistInfo>,
     onPlaylistPressed: (PlaylistInfo) -> Unit,
+    application: Application,
     topbar: @Composable (() -> Unit),
 ) {
     LazyVerticalGrid(
