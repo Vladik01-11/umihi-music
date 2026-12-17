@@ -294,6 +294,33 @@ fun ArtistScreen(
                             }
                         }
 
+                        if (page.playlists.isNotEmpty()) {
+                            item {
+                                SectionTitle(
+                                    title = stringResource(R.string.playlists),
+                                    modifier = Modifier.padding(
+                                        start = 16.dp,
+                                        end = 16.dp,
+                                        top = 20.dp,
+                                        bottom = 8.dp
+                                    )
+                                )
+                            }
+
+                            items(
+                                items = page.playlists,
+                                key = { playlist -> "artist_playlist_${playlist.id}" }
+                            ) { playlist ->
+                                PlaylistListItem(
+                                    playlistInfo = playlist,
+                                    onClick = {
+                                        onOpenAlbum(playlist.id, playlist.title, playlist.coverHref)
+                                    },
+                                    colors = ListItemDefaults.colors()
+                                )
+                            }
+                        }
+
                         if (page.videos.isNotEmpty()) {
                             item {
                                 SectionTitle(

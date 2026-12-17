@@ -1016,14 +1016,17 @@ object YoutubeDataExtractor {
                 ?: headerRenderer?.get("foregroundThumbnail")
         )
 
-        val sectionList = json["contents"]?.safeObject()
+        val artistTabs = json["contents"]?.safeObject()
             ?.get("singleColumnBrowseResultsRenderer")?.safeObject()
             ?.get("tabs")?.safeArray()
-            ?.firstOrNull()?.safeObject()
-            ?.get("tabRenderer")?.safeObject()
-            ?.get("content")?.safeObject()
-            ?.get("sectionListRenderer")?.safeObject()
-            ?.get("contents")?.safeArray()
+            ?: emptyList()
+        val sectionList = artistTabs.mapNotNull { tab ->
+            tab.safeObject()
+                ?.get("tabRenderer")?.safeObject()
+                ?.get("content")?.safeObject()
+                ?.get("sectionListRenderer")?.safeObject()
+                ?.get("contents")?.safeArray()
+        }.flatten().takeIf { it.isNotEmpty() }
             ?: return ArtistPage(
                 id = artistId,
                 name = name,
@@ -1034,6 +1037,7 @@ object YoutubeDataExtractor {
         val songs = mutableListOf<Song>()
         val albums = mutableListOf<PlaylistInfo>()
         val singles = mutableListOf<PlaylistInfo>()
+        val channelPlaylists = mutableListOf<PlaylistInfo>()
         val videos = mutableListOf<VideoResult>()
 
         for (section in sectionList) {
@@ -1119,9 +1123,9 @@ object YoutubeDataExtractor {
                     sectionTitle.contains("мини-альбом")
                 val isAlbumSection = sectionTitle.contains("album") ||
                     sectionTitle.contains("альбом")
-                val isPlaylistSection = sectionTitle.contains("playlist") ||
-                    sectionTitle.contains("плейлист") ||
-                    sectionTitle.contains("mix") ||
+                val isChannelPlaylistSection = sectionTitle.contains("playlist") ||
+                    sectionTitle.contains("плейлист")
+                val isOtherPlaylistSection = sectionTitle.contains("mix") ||
                     sectionTitle.contains("микс") ||
                     sectionTitle.contains("подборк") ||
                     sectionTitle.contains("featured") ||
@@ -1130,8 +1134,10 @@ object YoutubeDataExtractor {
                     sectionTitle.contains("встречается")
 
                 when {
-                    isPlaylistSection -> {
-                        // Skip mixes / playlists / "featured on" sections.
+                    isChannelPlaylistSection -> channelPlaylists.addAll(playlists)
+
+                    isOtherPlaylistSection -> {
+                        // Skip generated mixes and "featured on" sections, but keep channel playlists.
                     }
 
                     isSingleSection -> singles.addAll(playlists)
@@ -1157,6 +1163,7 @@ object YoutubeDataExtractor {
             songs = songs.distinctBy { it.youtubeId },
             albums = albums.distinctBy { it.id },
             singles = singles.distinctBy { it.id },
+            playlists = channelPlaylists.distinctBy { it.id },
             videos = videos.distinctBy { it.videoId },
             isProfile = isProfilePage,
         )
@@ -1569,6 +1576,30 @@ object YoutubeDataExtractor {
                 song
             }
         }
+    }
+
+    fun extractPlaylistInfo(jsonString: String, fallback: PlaylistInfo): PlaylistInfo {
+        val json = Json.parseToJsonElement(jsonString).jsonObject
+        val header = browseHeaderContainers(json).firstNotNullOfOrNull { container ->
+            container["musicResponsiveHeaderRenderer"]?.safeObject()
+                ?: container["musicDetailHeaderRenderer"]?.safeObject()
+                ?: container["musicEditablePlaylistDetailHeaderRenderer"]?.safeObject()
+                    ?.get("header")?.safeObject()
+                    ?.get("musicResponsiveHeaderRenderer")?.safeObject()
+        } ?: return fallback
+
+        val title = header["title"]?.safeObject()?.get("runs")?.safeArray()
+            ?.mapNotNull { it.safeObject()?.get("text")?.jsonPrimitive?.contentOrNull }
+            ?.joinToString("")?.trim().orEmpty()
+        val thumbnail = getBestThumbnailUrl(header["thumbnail"] ?: header["foregroundThumbnail"])
+        val canonicalAlbumBrowseId = extractBrowsePageId(json)
+            ?.takeIf { it.startsWith("MPREb") }
+
+        return fallback.copy(
+            id = canonicalAlbumBrowseId ?: fallback.id,
+            title = title.ifBlank { fallback.title },
+            coverHref = thumbnail.ifBlank { fallback.coverHref },
+        )
     }
 
     suspend fun extractSongList(

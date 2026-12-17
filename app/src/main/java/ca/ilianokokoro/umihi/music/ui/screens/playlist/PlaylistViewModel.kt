@@ -530,6 +530,11 @@ class PlaylistViewModel(
                                     .getPlaylistById(playlistInfo.id)?.info
                                 val withLocalFlags = apiResult.data.copy(
                                     info = apiResult.data.info.copy(
+                                        // The album page's own thumbnail is the canonical cover. Track/video
+                                        // thumbnails fetched later must never replace the album artwork.
+                                        coverHref = playlistInfo.coverHref.takeIf {
+                                            playlistInfo.isAlbumOrSingle && it.isNotBlank()
+                                        } ?: apiResult.data.info.coverHref,
                                         pinned = localInfo?.pinned ?: apiResult.data.info.pinned,
                                         hidden = localInfo?.hidden ?: apiResult.data.info.hidden,
                                     )
@@ -546,6 +551,9 @@ class PlaylistViewModel(
                     val cached = enrichPlaylistSongs(
                         apiResult.data.copy(
                             info = apiResult.data.info.copy(
+                                coverHref = playlistInfo.coverHref.takeIf {
+                                    playlistInfo.isAlbumOrSingle && it.isNotBlank()
+                                } ?: apiResult.data.info.coverHref,
                                 pinned = localInfo?.pinned ?: apiResult.data.info.pinned,
                                 hidden = localInfo?.hidden ?: apiResult.data.info.hidden,
                             )

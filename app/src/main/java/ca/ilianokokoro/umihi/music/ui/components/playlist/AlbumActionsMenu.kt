@@ -92,11 +92,11 @@ fun AlbumActionsMenu(
         items = listOf(
             DropdownItem(text = stringResource(R.string.play_next), icon = play_circle_outline, onClick = {
                 expanded = false
-                loadAlbum { album -> album.songs.asReversed().forEach(PlayerManager::addNext) }
+                loadAlbum { album -> PlayerManager.addSongsNext(album.songs) }
             }),
             DropdownItem(text = stringResource(R.string.add_to_queue), icon = playlist_play, onClick = {
                 expanded = false
-                loadAlbum { album -> album.songs.forEach(PlayerManager::addToQueue) }
+                loadAlbum { album -> PlayerManager.addSongsToQueue(album.songs) }
             }),
             DropdownItem(text = stringResource(R.string.mix_start), icon = radio, onClick = {
                 expanded = false

@@ -507,30 +507,31 @@ object PlayerManager {
         }
     }
 
-    fun addNext(song: Song) {
+    fun addNext(song: Song) = addSongsNext(listOf(song))
+
+    /** Inserts an ordered group immediately after the current track, with one toast and one queue update. */
+    fun addSongsNext(songs: List<Song>) {
         val controller = currentController ?: return
+        if (songs.isEmpty()) return
 
         val insertIndex = if (controller.mediaItemCount == 0) {
             0
         } else {
-            (controller.currentMediaItemIndex + 1)
-                .coerceIn(0, controller.mediaItemCount)
+            (controller.currentMediaItemIndex + 1).coerceIn(0, controller.mediaItemCount)
         }
-
-        controller.addMediaItem(insertIndex, song.mediaItem)
-
+        controller.addMediaItems(insertIndex, songs.map { it.mediaItem })
         toast(R.string.play_next_toast, Toast.LENGTH_SHORT)
-
         playIfFirstQueueItem()
     }
 
-    fun addToQueue(song: Song) {
+    fun addToQueue(song: Song) = addSongsToQueue(listOf(song))
+
+    /** Appends an ordered group as one operation so per-track toasts do not spam the user. */
+    fun addSongsToQueue(songs: List<Song>) {
         val controller = currentController ?: return
-
-        controller.addMediaItem(controller.mediaItemCount, song.mediaItem)
-
+        if (songs.isEmpty()) return
+        controller.addMediaItems(controller.mediaItemCount, songs.map { it.mediaItem })
         toast(R.string.added_queue_toast, Toast.LENGTH_SHORT)
-
         playIfFirstQueueItem()
     }
 
