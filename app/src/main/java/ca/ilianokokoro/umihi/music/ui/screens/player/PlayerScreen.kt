@@ -113,7 +113,7 @@ fun PlayerScreen(
                 onOpenAlbum(
                     albumId,
                     song.albumTitle?.takeIf { it.isNotBlank() } ?: song.title,
-                    song.thumbnailHref
+                    null
                 )
             }
         }

@@ -240,7 +240,19 @@ object PlayerManager {
 
     fun playPlaylist(playlist: Playlist, index: Int = 0) {
         val controller = currentController ?: return
-        val mediaItems = playlist.mediaItems
+        // Attach the album source to queue items so the player can offer a route back to it,
+        // even when the individual track row did not carry album metadata.
+        val songs = if (playlist.info.isAlbumOrSingle) {
+            playlist.songs.map { song ->
+                song.copy(
+                    albumId = playlist.info.id,
+                    albumTitle = playlist.info.title.ifBlank { song.albumTitle.orEmpty() },
+                )
+            }
+        } else {
+            playlist.songs
+        }
+        val mediaItems = songs.map { it.mediaItem }
 
         if (mediaItems.isEmpty()) {
             return

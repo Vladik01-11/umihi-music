@@ -51,7 +51,6 @@ fun SongListItem(
     startMix: () -> Unit,
     onArtistClick: (() -> Unit)? = null,
     onArtistLinkClick: ((ArtistLink) -> Unit)? = null,
-    onOpenAlbum: (() -> Unit)? = null,
     artistLinksOverride: List<ArtistLink>? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -136,8 +135,7 @@ fun SongListItem(
                 song = song,
                 onArtistClick = onArtistClick,
                 onArtistLinkClick = onArtistLinkClick,
-                artistLinksOverride = artistLinksOverride,
-                onAlbumClick = onOpenAlbum,
+                artistLinksOverride = artistLinksOverride
             )
         },
         colors = if (isCurrentSong) {

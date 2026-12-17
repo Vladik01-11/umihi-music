@@ -72,7 +72,6 @@ fun PlaylistScreen(
     modifier: Modifier = Modifier,
     application: Application,
     onOpenArtist: (artistId: String, artistName: String) -> Unit = { _, _ -> },
-    onOpenAlbum: (albumId: String, albumTitle: String, albumThumbnailHref: String?) -> Unit = { _, _, _ -> },
     fallbackArtistId: String? = null,
     fallbackArtistName: String? = null,
     playlistViewModel: PlaylistViewModel = viewModel(
@@ -332,15 +331,6 @@ fun PlaylistScreen(
                                                 startMix = {
                                                     PlayerManager.requestPlayerOpen()
                                                     PlayerManager.playMix(song)
-                                                },
-                                                onOpenAlbum = song.albumId?.takeIf { it.isNotBlank() }?.let { albumId ->
-                                                    {
-                                                        onOpenAlbum(
-                                                            albumId,
-                                                            song.albumTitle?.takeIf { it.isNotBlank() } ?: song.title,
-                                                            null
-                                                        )
-                                                    }
                                                 },
                                                 onArtistLinkClick = song.resolvedArtistLinks()
                                                     .takeIf { it.isNotEmpty() }

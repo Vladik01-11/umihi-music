@@ -17,12 +17,15 @@ import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.session.MediaController
 import ca.ilianokokoro.umihi.music.R
+import ca.ilianokokoro.umihi.music.core.ApiResult
 import ca.ilianokokoro.umihi.music.core.Constants
 import ca.ilianokokoro.umihi.music.core.helpers.LogHelper.printe
 import ca.ilianokokoro.umihi.music.core.managers.PlayerManager
 import ca.ilianokokoro.umihi.music.core.youtube.YoutubeApiClient
+import ca.ilianokokoro.umihi.music.data.repositories.ArtistRepository
 import ca.ilianokokoro.umihi.music.data.repositories.DatastoreRepository
 import ca.ilianokokoro.umihi.music.data.repositories.LyricsRepository
+import ca.ilianokokoro.umihi.music.extensions.resolvedArtistLinks
 import ca.ilianokokoro.umihi.music.models.Song
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,6 +45,9 @@ class PlayerViewModel(application: Application) :
 
     private val datastoreRepository = DatastoreRepository(application)
     private val lyricsRepository = LyricsRepository()
+    private val artistRepository = ArtistRepository()
+    private val attemptedAlbumLookups = mutableSetOf<String>()
+    private val resolvedAlbumLinks = mutableMapOf<String, Pair<String, String>>()
 
     private var lastUuid: String? = null
 
@@ -264,11 +270,11 @@ class PlayerViewModel(application: Application) :
             val mergedQueue = freshQueue.map { freshSong ->
                 state.queue.find { it.youtubeId == freshSong.youtubeId }
                     ?.let { existing ->
-                        if (existing.isLiked != freshSong.isLiked) {
-                            freshSong.copy(isLiked = existing.isLiked)
-                        } else {
-                            freshSong
-                        }
+                        freshSong.copy(
+                            isLiked = existing.isLiked ?: freshSong.isLiked,
+                            albumId = freshSong.albumId?.takeIf { it.isNotBlank() } ?: existing.albumId,
+                            albumTitle = freshSong.albumTitle?.takeIf { it.isNotBlank() } ?: existing.albumTitle,
+                        )
                     } ?: freshSong
             }
 
@@ -285,6 +291,54 @@ class PlayerViewModel(application: Application) :
         }
 
         lastUuid = currentSong?.uid
+        if (currentSong != null && currentSong.albumId.isNullOrBlank()) {
+            resolveCurrentSongAlbum(currentSong)
+        }
+    }
+
+    private fun resolveCurrentSongAlbum(song: Song) {
+        resolvedAlbumLinks[song.youtubeId]?.let { (albumId, albumTitle) ->
+            attachAlbumLinkToQueue(song.youtubeId, albumId, albumTitle)
+            return
+        }
+        if (!attemptedAlbumLookups.add(song.youtubeId)) return
+
+        val artistId = song.artistId?.takeIf { it.isNotBlank() }
+            ?: song.resolvedArtistLinks().firstOrNull()?.id?.takeIf { it.isNotBlank() }
+            ?: return
+
+        viewModelScope.launch {
+            try {
+                val settings = datastoreRepository.getSettings()
+                artistRepository.getArtistPage(artistId, settings).collect { result ->
+                    if (result is ApiResult.Success) {
+                        val source = result.data.songs.firstOrNull {
+                            it.youtubeId == song.youtubeId && !it.albumId.isNullOrBlank()
+                        } ?: return@collect
+                        val albumId = source.albumId ?: return@collect
+                        val albumTitle = source.albumTitle.orEmpty()
+                        resolvedAlbumLinks[song.youtubeId] = albumId to albumTitle
+                        attachAlbumLinkToQueue(song.youtubeId, albumId, albumTitle)
+                    }
+                }
+            } catch (ex: Exception) {
+                printe(message = "Failed to resolve source album for ${song.youtubeId}: ${ex.message}")
+            }
+        }
+    }
+
+    private fun attachAlbumLinkToQueue(songId: String, albumId: String, albumTitle: String) {
+        _uiState.update { state ->
+            state.copy(
+                queue = state.queue.map { queuedSong ->
+                    if (queuedSong.youtubeId == songId && queuedSong.albumId.isNullOrBlank()) {
+                        queuedSong.copy(albumId = albumId, albumTitle = albumTitle)
+                    } else {
+                        queuedSong
+                    }
+                }
+            )
+        }
     }
 
     private fun updateQueue() {
@@ -292,11 +346,11 @@ class PlayerViewModel(application: Application) :
             val mergedQueue = PlayerManager.getQueue().map { freshSong ->
                 state.queue.find { it.youtubeId == freshSong.youtubeId }
                     ?.let { existing ->
-                        if (existing.isLiked != freshSong.isLiked) {
-                            freshSong.copy(isLiked = existing.isLiked)
-                        } else {
-                            freshSong
-                        }
+                        freshSong.copy(
+                            isLiked = existing.isLiked ?: freshSong.isLiked,
+                            albumId = freshSong.albumId?.takeIf { it.isNotBlank() } ?: existing.albumId,
+                            albumTitle = freshSong.albumTitle?.takeIf { it.isNotBlank() } ?: existing.albumTitle,
+                        )
                     } ?: freshSong
             }
 

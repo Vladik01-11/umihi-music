@@ -13,10 +13,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
-import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
-import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -67,7 +63,6 @@ fun SongSubtitle(
     onArtistClick: (() -> Unit)? = null,
     onArtistLinkClick: ((ArtistLink) -> Unit)? = null,
     artistLinksOverride: List<ArtistLink>? = null,
-    onAlbumClick: (() -> Unit)? = null,
 ) {
     val dot = stringResource(R.string.dot)
     val artistText = song.artists
@@ -75,7 +70,6 @@ fun SongSubtitle(
         artistLinksOverride ?: song.resolvedArtistLinks()
     }
     val durationText = song.duration
-    val albumTitle = song.albumTitle?.takeIf { it.isNotBlank() }
     val isDownloaded = song.downloaded
     val isExplicit = song.isExplicit
     val clickable = onArtistLinkClick != null && artistLinks.isNotEmpty()
@@ -84,20 +78,14 @@ fun SongSubtitle(
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
     }
-    val albumColor = MaterialTheme.colorScheme.primary
-
     val label = remember(
         artistText,
         artistLinks,
         durationText,
-        albumTitle,
-        onAlbumClick,
         isDownloaded,
         isExplicit,
         onArtistClick,
         onArtistLinkClick,
-        onAlbumClick,
-        albumColor,
         artistColor
     ) {
         buildAnnotatedString {
@@ -136,24 +124,6 @@ fun SongSubtitle(
 
             if (durationText.isNotBlank()) {
                 append(" $dot $durationText")
-            }
-            if (albumTitle != null) {
-                append(" $dot ")
-                if (onAlbumClick != null && !song.albumId.isNullOrBlank()) {
-                    withLink(
-                        LinkAnnotation.Clickable(
-                            tag = "song_album:${song.albumId}",
-                            styles = TextLinkStyles(
-                                style = SpanStyle(color = albumColor)
-                            ),
-                            linkInteractionListener = { onAlbumClick() }
-                        )
-                    ) {
-                        append(albumTitle)
-                    }
-                } else {
-                    append(albumTitle)
-                }
             }
         }
     }
