@@ -354,22 +354,24 @@ object PlayerManager {
                         .toList()
 
                     if (replaceQueue) {
-                        val resumePositionMs = if (
-                            seedSong != null &&
+                        val seedIsCurrent = seedSong != null &&
                             seedSong.youtubeId == controller.currentMediaItem?.mediaId
-                        ) {
-                            controller.currentPosition
+                        if (seedIsCurrent) {
+                            // Keep the active MediaItem intact: resetting it via setMediaItems()
+                            // re-prepares the decoder and can briefly restart the track at 0.
+                            val currentIndex = controller.currentMediaItemIndex
+                            val currentId = controller.currentMediaItem?.mediaId
+                            val nextItems = mixItems.filterNot { it.mediaId == currentId }
+                            controller.replaceMediaItems(currentIndex + 1, controller.mediaItemCount, nextItems)
                         } else {
-                            C.TIME_UNSET
+                            controller.setMediaItems(
+                                listOfNotNull(seedSong?.mediaItem) + mixItems,
+                                0,
+                                C.TIME_UNSET
+                            )
+                            controller.prepare()
+                            controller.play()
                         }
-
-                        controller.setMediaItems(
-                            listOfNotNull(seedSong?.mediaItem) + mixItems,
-                            0,
-                            resumePositionMs
-                        )
-                        controller.prepare()
-                        controller.play()
                     } else {
                         val queuedIds = (0 until controller.mediaItemCount)
                             .mapNotNull { controller.getMediaItemAt(it).mediaId }

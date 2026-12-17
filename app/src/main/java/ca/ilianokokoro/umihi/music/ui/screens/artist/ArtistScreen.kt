@@ -47,6 +47,7 @@ import ca.ilianokokoro.umihi.music.ui.components.BackButton
 import ca.ilianokokoro.umihi.music.ui.components.ErrorMessage
 import ca.ilianokokoro.umihi.music.ui.components.LoadingAnimation
 import ca.ilianokokoro.umihi.music.ui.components.SquareImage
+import ca.ilianokokoro.umihi.music.ui.components.playlist.AlbumActionsMenu
 import ca.ilianokokoro.umihi.music.ui.components.playlist.PlaylistListItem
 import ca.ilianokokoro.umihi.music.ui.components.song.SongListItem
 import ca.ilianokokoro.umihi.music.ui.components.song.VideoListItem
@@ -259,6 +260,7 @@ fun ArtistScreen(
                                     onClick = {
                                         onOpenAlbum(album.id, album.title, album.coverHref)
                                     },
+                                    trailingContent = { AlbumActionsMenu(album, application) },
                                     colors = ListItemDefaults.colors()
                                 )
                             }
@@ -286,6 +288,7 @@ fun ArtistScreen(
                                     onClick = {
                                         onOpenAlbum(single.id, single.title, single.coverHref)
                                     },
+                                    trailingContent = { AlbumActionsMenu(single, application) },
                                     colors = ListItemDefaults.colors()
                                 )
                             }

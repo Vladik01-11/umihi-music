@@ -56,6 +56,7 @@ import ca.ilianokokoro.umihi.music.ui.components.ScreenHeader
 import ca.ilianokokoro.umihi.music.ui.components.bottomsheet.PlaylistCreationBottomSheet
 import ca.ilianokokoro.umihi.music.ui.components.materialu.MaterialUButton
 import ca.ilianokokoro.umihi.music.ui.components.playlist.PlaylistCard
+import ca.ilianokokoro.umihi.music.ui.components.playlist.AlbumActionsMenu
 import ca.ilianokokoro.umihi.music.ui.components.playlist.PlaylistListItem
 import ca.ilianokokoro.umihi.music.ui.icons.add
 import ca.ilianokokoro.umihi.music.ui.icons.format_list_bulleted
@@ -368,6 +369,9 @@ fun ListPlaylistView(
             PlaylistListItem(
                 playlistInfo = playlist,
                 onClick = { onPlaylistPressed(playlist) },
+                trailingContent = if (playlist.isAlbumOrSingle) {
+                    { AlbumActionsMenu(playlist, application) }
+                } else null,
             )
         }
     }

@@ -192,6 +192,7 @@ fun SearchScreen(
     ) { paddingValues ->
         SearchScreenContent(
             searchViewModel = searchViewModel,
+            application = application,
             uiState = uiState,
             isLoggedIn = isLoggedIn,
             currentSongId = currentSongId,
@@ -213,6 +214,7 @@ fun SearchScreen(
 
 @Composable
 fun SearchScreenContent(
+    application: Application,
     searchViewModel: SearchViewModel,
     uiState: SearchState,
     isLoggedIn: Boolean,
@@ -228,12 +230,10 @@ fun SearchScreenContent(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Top
     ) {
-        if (uiState.search.isNotBlank()) {
-            SearchFiltersRow(
-                selected = uiState.filter,
-                onSelect = searchViewModel::setFilter
-            )
-        }
+        SearchFiltersRow(
+            selected = uiState.filter,
+            onSelect = searchViewModel::setFilter
+        )
 
         when (val screenState = uiState.screenState) {
             is ScreenState.Error -> {
@@ -340,6 +340,9 @@ fun SearchScreenContent(
                                         playlistInfo = album.toPlaylistInfo(),
                                         onClick = {
                                             onOpenAlbum(album.id, album.title, album.thumbnailHref)
+                                        },
+                                        trailingContent = {
+                                            AlbumActionsMenu(album.toPlaylistInfo(), application)
                                         },
                                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                                     )

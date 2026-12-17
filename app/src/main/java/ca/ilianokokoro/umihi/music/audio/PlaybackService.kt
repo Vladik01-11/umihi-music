@@ -381,22 +381,25 @@ class PlaybackService : MediaLibraryService() {
         if (mediaItem == null) {
             return
         }
-        serviceScope.launch {
-            val songId = mediaItem.mediaId
-            try {
 
+        val context = applicationContext
+        val songId = mediaItem.mediaId
+
+        serviceScope.launch {
+            try {
                 val imageDir = UmihiHelper.getDownloadDirectory(
-                    this@PlaybackService,
+                    context,
                     Constants.Downloads.THUMBNAILS_FOLDER
                 )
 
                 val downloadedImage = File(imageDir, "$songId.jpg")
                 if (downloadedImage.exists()) {
                     val imageBytes = downloadedImage.readBytes()
-                    updateMediaItemMetadata(
-                        mediaItem = mediaItem,
-                        artBytes = imageBytes.cappedTo(),
-                        artworkUri = downloadedImage.toUri(),
+
+                    updateMediaItemArtwork(
+                        mediaItem,
+                        imageBytes.cappedTo(),
+                        downloadedImage.toUri()
                     )
                     return@launch
                 }
@@ -405,20 +408,19 @@ class PlaybackService : MediaLibraryService() {
                     .collect { result ->
                         when (result) {
                             is ApiResult.Success -> {
-                                val fetched = result.data
-                                val thumbnail = fetched.thumbnailHref
-                                val artBytes = if (thumbnail.isNotBlank()) {
-                                    UmihiHelper.fetchArtworkBytes(thumbnail)
-                                } else {
-                                    null
+                                val song = result.data
+                                val thumbnail = song.thumbnailHref
+                                if (thumbnail.isNotBlank()) {
+                                    val artBytes = UmihiHelper.fetchArtworkBytes(thumbnail)
+                                    if (artBytes != null) {
+                                        updateMediaItemArtwork(
+                                            mediaItem,
+                                            artBytes,
+                                            song.thumbnailHref.toUri()
+                                        )
+                                    }
+                                    return@collect
                                 }
-                                updateMediaItemMetadata(
-                                    mediaItem = mediaItem,
-                                    fetchedSong = fetched,
-                                    artBytes = artBytes,
-                                    artworkUri = thumbnail.takeIf { it.isNotBlank() }?.toUri(),
-                                )
-                                return@collect
                             }
 
                             is ApiResult.Error -> {
@@ -436,69 +438,25 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
-    private suspend fun updateMediaItemMetadata(
+    private suspend fun updateMediaItemArtwork(
         mediaItem: MediaItem,
-        fetchedSong: Song? = null,
-        artBytes: ByteArray? = null,
-        artworkUri: Uri? = null,
+        artBytes: ByteArray?,
+        uri: Uri
     ) {
-        val extras = Bundle()
-        mediaItem.mediaMetadata.extras?.let { extras.putAll(it) }
-        extras.putString(
+        val extras = mediaItem.mediaMetadata.extras
+        extras?.putString(
             Constants.ExoPlayer.SongMetadata.UID,
             Uuid.random().toString()
         )
 
-        val currentMetadata = mediaItem.mediaMetadata
-        val currentTitle = currentMetadata.title?.toString().orEmpty()
-        val currentArtist = currentMetadata.artist?.toString().orEmpty()
-        val currentAlbum = currentMetadata.albumTitle?.toString().orEmpty()
-
-        val mergedTitle = currentTitle.ifBlank { fetchedSong?.title.orEmpty() }
-        val mergedArtist = currentArtist.ifBlank { fetchedSong?.artists.orEmpty() }
-        val mergedAlbum = currentAlbum.ifBlank { fetchedSong?.albumTitle.orEmpty() }
-
-        val mergedArtistId = extras.getString(Constants.ExoPlayer.SongMetadata.ARTIST_ID)
-            ?.takeIf { it.isNotBlank() }
-            ?: fetchedSong?.artistId?.takeIf { it.isNotBlank() }
-        val mergedArtistLinks = extras.getString(Constants.ExoPlayer.SongMetadata.ARTIST_LINKS)
-            ?.takeIf { it.isNotBlank() }
-            ?: fetchedSong?.artistLinks?.takeIf { it.isNotBlank() }
-        val mergedAlbumId = extras.getString(Constants.ExoPlayer.SongMetadata.ALBUM_ID)
-            ?.takeIf { it.isNotBlank() }
-            ?: fetchedSong?.albumId?.takeIf { it.isNotBlank() }
-        val mergedAlbumTitle = extras.getString(Constants.ExoPlayer.SongMetadata.ALBUM_TITLE)
-            ?.takeIf { it.isNotBlank() }
-            ?: fetchedSong?.albumTitle?.takeIf { it.isNotBlank() }
-
-        if (!mergedArtistId.isNullOrBlank()) {
-            extras.putString(Constants.ExoPlayer.SongMetadata.ARTIST_ID, mergedArtistId)
-        }
-        if (!mergedArtistLinks.isNullOrBlank()) {
-            extras.putString(Constants.ExoPlayer.SongMetadata.ARTIST_LINKS, mergedArtistLinks)
-        }
-        if (!mergedAlbumId.isNullOrBlank()) {
-            extras.putString(Constants.ExoPlayer.SongMetadata.ALBUM_ID, mergedAlbumId)
-        }
-        if (!mergedAlbumTitle.isNullOrBlank()) {
-            extras.putString(Constants.ExoPlayer.SongMetadata.ALBUM_TITLE, mergedAlbumTitle)
-        }
-
-        val metadataBuilder = currentMetadata.buildUpon()
-            .setExtras(extras)
-
-        if (mergedTitle.isNotBlank()) metadataBuilder.setTitle(mergedTitle)
-        if (mergedArtist.isNotBlank()) metadataBuilder.setArtist(mergedArtist)
-        if (mergedAlbum.isNotBlank()) metadataBuilder.setAlbumTitle(mergedAlbum)
-        if (artBytes != null) {
-            metadataBuilder.setArtworkData(artBytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
-        }
-        if (artworkUri != null) {
-            metadataBuilder.setArtworkUri(artworkUri)
-        }
-
         val updated = mediaItem.buildUpon()
-            .setMediaMetadata(metadataBuilder.build())
+            .setMediaMetadata(
+                mediaItem.mediaMetadata.buildUpon()
+                    .setArtworkData(artBytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+                    .setArtworkUri(uri)
+                    .setExtras(extras)
+                    .build()
+            )
             .build()
 
         withContext(Dispatchers.Main) {

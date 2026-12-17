@@ -523,16 +523,35 @@ class PlaylistViewModel(
                             }
 
                             is ApiResult.Success -> {
-                                val enriched = enrichPlaylistSongs(apiResult.data)
-                                ScreenState.Success(
-                                    playlist = enriched
+                                // Remote playlist responses do not include app-local pin/hidden flags.
+                                // Preserve those flags from Room so reopening an album does not
+                                // make the "Add to home" action reappear after it was saved.
+                                val localInfo = localPlaylistRepository
+                                    .getPlaylistById(playlistInfo.id)?.info
+                                val withLocalFlags = apiResult.data.copy(
+                                    info = apiResult.data.info.copy(
+                                        pinned = localInfo?.pinned ?: apiResult.data.info.pinned,
+                                        hidden = localInfo?.hidden ?: apiResult.data.info.hidden,
+                                    )
                                 )
+                                val enriched = enrichPlaylistSongs(withLocalFlags)
+                                ScreenState.Success(playlist = enriched)
                             }
                         }
                     )
                 }
                 if (apiResult is ApiResult.Success) {
-                    PlaylistCache.put(enrichPlaylistSongs(apiResult.data))
+                    val localInfo = localPlaylistRepository
+                        .getPlaylistById(playlistInfo.id)?.info
+                    val cached = enrichPlaylistSongs(
+                        apiResult.data.copy(
+                            info = apiResult.data.info.copy(
+                                pinned = localInfo?.pinned ?: apiResult.data.info.pinned,
+                                hidden = localInfo?.hidden ?: apiResult.data.info.hidden,
+                            )
+                        )
+                    )
+                    PlaylistCache.put(cached)
                 }
             }
         } catch (ex: Exception) {
