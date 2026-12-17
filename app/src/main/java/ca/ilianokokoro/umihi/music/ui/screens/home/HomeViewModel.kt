@@ -68,14 +68,6 @@ class HomeViewModel(private val application: Application) : AndroidViewModel(app
     private suspend fun refreshPlaylistsOnce() {
         val settings = datastoreRepository.getSettings()
 
-        if (settings.cookies.isEmpty() && !settings.offlineMode) {
-            applyPlaylistFiltersAndUpdateState(
-                playlists = emptyList(),
-                settings = settings
-            )
-            return
-        }
-
         val apiResult = playlistRepository.retrieveAll(settings)
             .first { result ->
                 result is ApiResult.Success || result is ApiResult.Error
@@ -96,14 +88,6 @@ class HomeViewModel(private val application: Application) : AndroidViewModel(app
     suspend fun getPlaylistsSuspend() {
         try {
             val settings = datastoreRepository.getSettings()
-
-            if (settings.cookies.isEmpty() && !settings.offlineMode) {
-                applyPlaylistFiltersAndUpdateState(
-                    playlists = emptyList(),
-                    settings = settings
-                )
-                return
-            }
 
             playlistRepository.retrieveAll(settings).collect { apiResult ->
                 when (apiResult) {

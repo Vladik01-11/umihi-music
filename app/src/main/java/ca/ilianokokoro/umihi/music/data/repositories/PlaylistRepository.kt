@@ -37,7 +37,9 @@ class PlaylistRepository(application: Application) {
     fun retrieveAll(settings: UmihiSettings): Flow<ApiResult<List<PlaylistInfo>>> {
         return flow {
             emit(ApiResult.Loading)
-            if (settings.offlineMode) {
+            if (settings.offlineMode || settings.cookies.isEmpty()) {
+                // Album pins are local-only. Keep them visible even when the user is not signed in;
+                // the home screen must not hide locally pinned albums behind the account check.
                 val localPlaylists = localPlaylistDataSource
                     .fetchVisiblePlaylists()
                     .filter { playlist ->
