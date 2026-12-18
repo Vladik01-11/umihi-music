@@ -22,12 +22,8 @@ import ca.ilianokokoro.umihi.music.core.Constants
 import ca.ilianokokoro.umihi.music.core.helpers.LogHelper.printe
 import ca.ilianokokoro.umihi.music.core.managers.PlayerManager
 import ca.ilianokokoro.umihi.music.core.youtube.YoutubeApiClient
-import ca.ilianokokoro.umihi.music.data.repositories.ArtistRepository
 import ca.ilianokokoro.umihi.music.data.repositories.DatastoreRepository
 import ca.ilianokokoro.umihi.music.data.repositories.LyricsRepository
-import ca.ilianokokoro.umihi.music.data.repositories.PlaylistRepository
-import ca.ilianokokoro.umihi.music.extensions.resolvedArtistLinks
-import ca.ilianokokoro.umihi.music.models.Playlist
 import ca.ilianokokoro.umihi.music.models.Song
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,7 +43,6 @@ class PlayerViewModel(application: Application) :
 
     private val datastoreRepository = DatastoreRepository(application)
     private val lyricsRepository = LyricsRepository()
-    private val artistRepository = ArtistRepository()
     private val attemptedAlbumLookups = mutableSetOf<String>()
     private val resolvedAlbumLinks = mutableMapOf<String, Pair<String, String>>()
 
@@ -299,57 +294,16 @@ class PlayerViewModel(application: Application) :
     }
 
     private fun resolveCurrentSongAlbum(song: Song) {
-        resolvedAlbumLinks[song.youtubeId]?.let { (albumId, albumTitle) ->
-            attachAlbumLinkToQueue(song.youtubeId, albumId, albumTitle)
-            return
-        }
         if (!attemptedAlbumLookups.add(song.youtubeId)) return
-
-        val artistId = song.artistId?.takeIf { it.isNotBlank() }
-            ?: song.resolvedArtistLinks().firstOrNull()?.id?.takeIf { it.isNotBlank() }
-            ?: return
-
         viewModelScope.launch {
             try {
                 val settings = datastoreRepository.getSettings()
-                artistRepository.getArtistPage(artistId, settings).collect { result ->
-                    if (result !is ApiResult.Success) return@collect
-
-                    val page = result.data
-                    val directSource = page.songs.firstOrNull {
-                        it.youtubeId == song.youtubeId && !it.albumId.isNullOrBlank()
-                    }
-                    var albumLink = directSource?.albumId?.let { id ->
-                        id to (directSource.albumTitle?.takeIf { it.isNotBlank() } ?: "")
-                    }
-
-                    // Search-result songs often have no album browse ID. In that case inspect
-                    // the artist's album/single releases and match the exact track ID.
-                    if (albumLink == null) {
-                        val playlistRepository = PlaylistRepository(getApplication())
-                        for (album in (page.albums + page.singles).distinctBy { it.id }.take(12)) {
-                            var containsTrack = false
-                            var albumTitle = album.title
-                            playlistRepository.retrieveOne(Playlist(album), settings).collect { albumResult ->
-                                if (albumResult is ApiResult.Success) {
-                                    albumTitle = albumResult.data.info.title.ifBlank { album.title }
-                                    containsTrack = albumResult.data.songs.any {
-                                        it.youtubeId == song.youtubeId
-                                    }
-                                }
-                            }
-                            if (containsTrack) {
-                                albumLink = album.id to albumTitle
-                                break
-                            }
-                        }
-                    }
-
-                    albumLink?.let { (albumId, albumTitle) ->
-                        resolvedAlbumLinks[song.youtubeId] = albumId to albumTitle
-                        attachAlbumLinkToQueue(song.youtubeId, albumId, albumTitle)
-                    }
-                }
+                val response = YoutubeApiClient.getSongWatchNext(song.youtubeId, settings)
+                val albumLink = ca.ilianokokoro.umihi.music.core.youtube.YoutubeDataExtractor
+                    .extractSongAlbumLink(response) ?: return@launch
+                val (albumId, albumTitle) = albumLink
+                resolvedAlbumLinks[song.youtubeId] = albumId to albumTitle
+                attachAlbumLinkToQueue(song.youtubeId, albumId, albumTitle)
             } catch (ex: Exception) {
                 printe(message = "Failed to resolve source album for ${song.youtubeId}: ${ex.message}")
             }

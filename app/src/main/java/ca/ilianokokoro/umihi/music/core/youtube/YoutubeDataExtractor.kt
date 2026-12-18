@@ -42,6 +42,31 @@ import kotlin.time.Duration.Companion.milliseconds
 var visitorData: String? = null
 
 object YoutubeDataExtractor {
+    /** Extract album/single browse link from YouTube Music's watch-next response. */
+    fun extractSongAlbumLink(response: String): Pair<String, String>? {
+        val root = runCatching { Json.parseToJsonElement(response) }.getOrNull() ?: return null
+        fun visit(element: JsonElement): Pair<String, String>? {
+            when (element) {
+                is JsonObject -> {
+                    val endpoint = element["navigationEndpoint"]?.safeObject()
+                        ?.get("browseEndpoint")?.safeObject()
+                    val id = endpoint?.get("browseId")?.jsonPrimitive?.contentOrNull
+                    if (!id.isNullOrBlank() && (id.startsWith("MPREb") || id.startsWith("OLAK"))) {
+                        val title = element["text"]?.safeObject()?.get("runs")?.safeArray()
+                            ?.firstOrNull()?.safeObject()?.get("text")?.jsonPrimitive?.contentOrNull
+                            ?: element["text"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                        return id to title.orEmpty()
+                    }
+                    element.values.forEach { child -> visit(child)?.let { return it } }
+                }
+                is JsonArray -> element.forEach { child -> visit(child)?.let { return it } }
+                else -> Unit
+            }
+            return null
+        }
+        return visit(root)
+    }
+
     fun extractYouTubeVideoId(url: String): String? {
         val uri = url.toUri()
 
