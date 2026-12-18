@@ -43,7 +43,7 @@ var visitorData: String? = null
 
 object YoutubeDataExtractor {
     /** Extract the exact “go to album” browse endpoint exposed by Music's watch-next response. */
-    fun extractSongAlbumLink(response: String): Pair<String, String>? {
+    fun extractSongAlbumLink(response: String, videoId: String): Pair<String, String>? {
         val root = runCatching { Json.parseToJsonElement(response) }.getOrNull() ?: return null
 
         fun browseId(element: JsonElement): String? {
@@ -69,6 +69,39 @@ object YoutubeDataExtractor {
                 }
                 .firstOrNull { it.isNotBlank() }
         }
+
+        fun findCurrentTrackMenu(element: JsonElement): Pair<String, String>? {
+            when (element) {
+                is JsonObject -> {
+                    val renderer = element["playlistPanelVideoRenderer"]?.safeObject()
+                    if (renderer?.get("videoId")?.jsonPrimitive?.contentOrNull == videoId) {
+                        val items = renderer["menu"]?.safeObject()
+                            ?.get("menuRenderer")?.safeObject()?.get("items")?.safeArray().orEmpty()
+                        for (item in items) {
+                            val menuItem = item.safeObject()?.get("menuNavigationItemRenderer")?.safeObject() ?: continue
+                            val label = menuItem["text"]?.safeObject()?.get("runs")?.safeArray()
+                                ?.joinToString("") { run -> run.safeObject()?.get("text")?.jsonPrimitive?.contentOrNull.orEmpty() }
+                                .orEmpty()
+                            if (!label.contains("album", ignoreCase = true) && !label.contains("альбом", ignoreCase = true)) continue
+                            val id = browseId(menuItem) ?: continue
+                            val byline = renderer["longBylineText"]?.safeObject()?.get("runs")?.safeArray().orEmpty()
+                            val albumTitle = byline.firstNotNullOfOrNull { run ->
+                                val runObj = run.safeObject() ?: return@firstNotNullOfOrNull null
+                                if (browseId(runObj) == id) runObj["text"]?.jsonPrimitive?.contentOrNull else null
+                            }.orEmpty()
+                            return id to albumTitle
+                        }
+                    }
+                    element.values.forEach { child -> findCurrentTrackMenu(child)?.let { return it } }
+                }
+                is JsonArray -> element.forEach { child -> findCurrentTrackMenu(child)?.let { return it } }
+                else -> Unit
+            }
+            return null
+        }
+
+        // Prefer the exact menu command the user sees (“Go to album”), tied to this video ID.
+        findCurrentTrackMenu(root)?.let { return it }
 
         fun visit(element: JsonElement): Pair<String, String>? {
             when (element) {

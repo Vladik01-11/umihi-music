@@ -300,7 +300,7 @@ class PlayerViewModel(application: Application) :
                 val settings = datastoreRepository.getSettings()
                 val response = YoutubeApiClient.getSongWatchNext(song.youtubeId, settings)
                 val albumLink = ca.ilianokokoro.umihi.music.core.youtube.YoutubeDataExtractor
-                    .extractSongAlbumLink(response) ?: return@launch
+                    .extractSongAlbumLink(response, song.youtubeId) ?: return@launch
                 val (albumId, albumTitle) = albumLink
                 resolvedAlbumLinks[song.youtubeId] = albumId to albumTitle
                 attachAlbumLinkToQueue(song.youtubeId, albumId, albumTitle)
