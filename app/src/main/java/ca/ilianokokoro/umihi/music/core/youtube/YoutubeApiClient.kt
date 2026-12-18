@@ -247,9 +247,9 @@ object YoutubeApiClient {
         )
         val body = buildJsonObject {
             baseBody.forEach { (key, value) -> put(key, value) }
+            // A plain next request returns the track's own watch metadata. RDAMVM would
+            // switch this to radio/autoplay context and can omit the source-album action.
             put("videoId", videoId)
-            put("playlistId", "RDAMVM$videoId")
-            put("enablePersistentPlaylistPanel", true)
         }
         return requestWithBody(
             url = Constants.YoutubeApi.Next.URL,
