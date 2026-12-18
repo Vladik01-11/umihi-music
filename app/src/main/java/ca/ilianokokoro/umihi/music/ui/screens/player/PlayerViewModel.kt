@@ -43,8 +43,6 @@ class PlayerViewModel(application: Application) :
 
     private val datastoreRepository = DatastoreRepository(application)
     private val lyricsRepository = LyricsRepository()
-    private val attemptedAlbumLookups = mutableSetOf<String>()
-    private val resolvedAlbumLinks = mutableMapOf<String, Pair<String, String>>()
 
     private var lastUuid: String? = null
 
@@ -288,40 +286,6 @@ class PlayerViewModel(application: Application) :
         }
 
         lastUuid = currentSong?.uid
-        if (currentSong != null && currentSong.albumId.isNullOrBlank()) {
-            resolveCurrentSongAlbum(currentSong)
-        }
-    }
-
-    private fun resolveCurrentSongAlbum(song: Song) {
-        if (!attemptedAlbumLookups.add(song.youtubeId)) return
-        viewModelScope.launch {
-            try {
-                val settings = datastoreRepository.getSettings()
-                val response = YoutubeApiClient.getSongWatchNext(song.youtubeId, settings)
-                val albumLink = ca.ilianokokoro.umihi.music.core.youtube.YoutubeDataExtractor
-                    .extractSongAlbumLink(response, song.youtubeId) ?: return@launch
-                val (albumId, albumTitle) = albumLink
-                resolvedAlbumLinks[song.youtubeId] = albumId to albumTitle
-                attachAlbumLinkToQueue(song.youtubeId, albumId, albumTitle)
-            } catch (ex: Exception) {
-                printe(message = "Failed to resolve source album for ${song.youtubeId}: ${ex.message}")
-            }
-        }
-    }
-
-    private fun attachAlbumLinkToQueue(songId: String, albumId: String, albumTitle: String) {
-        _uiState.update { state ->
-            state.copy(
-                queue = state.queue.map { queuedSong ->
-                    if (queuedSong.youtubeId == songId && queuedSong.albumId.isNullOrBlank()) {
-                        queuedSong.copy(albumId = albumId, albumTitle = albumTitle)
-                    } else {
-                        queuedSong
-                    }
-                }
-            )
-        }
     }
 
     private fun updateQueue() {

@@ -238,26 +238,6 @@ object YoutubeApiClient {
     }
 
 
-    /** Fetch YouTube Music's own watch-next metadata for a song (the source used by “Go to album”). */
-    suspend fun getSongWatchNext(videoId: String, settings: UmihiSettings): String {
-        val baseBody = YoutubeAuthHelper.buildContextBody(
-            idName = null,
-            id = null,
-            settings = settings,
-        )
-        val body = buildJsonObject {
-            baseBody.forEach { (key, value) -> put(key, value) }
-            // A plain next request returns the track's own watch metadata. RDAMVM would
-            // switch this to radio/autoplay context and can omit the source-album action.
-            put("videoId", videoId)
-        }
-        return requestWithBody(
-            url = Constants.YoutubeApi.Next.URL,
-            body = body,
-            settings = settings,
-        )
-    }
-
     suspend fun getMix(
         settings: UmihiSettings,
         videoId: String? = null,

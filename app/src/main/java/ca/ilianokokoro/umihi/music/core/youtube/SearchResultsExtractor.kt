@@ -136,6 +136,7 @@ object SearchResultsExtractor {
                     skipLabel = firstSubtitle.equals("Song", ignoreCase = true) ||
                         isVideo,
                 )
+                val albumMeta = extractAlbumMeta(cardSubtitleRuns)
                 val viewsText = subtitleParts
                     .firstOrNull { it.contains("views", ignoreCase = true) }.orEmpty()
 
@@ -164,6 +165,8 @@ object SearchResultsExtractor {
                                 thumbnailHref = thumbnail,
                                 artistId = artistMeta.artistId,
                                 artistLinks = ArtistLinksCodec.encode(artistMeta.links),
+                                albumId = albumMeta?.id,
+                                albumTitle = albumMeta?.title,
                             )
                         )
                     )
@@ -261,6 +264,7 @@ object SearchResultsExtractor {
             label.equals("Song", ignoreCase = true) || musicVideoType == "MUSIC_VIDEO_TYPE_ATV" -> {
                 if (videoId == null) return
                 val artistMeta = extractArtistMeta(subtitleRuns, skipLabel = true)
+                val albumMeta = extractAlbumMeta(subtitleRuns)
                 val artistName = artistMeta.text.ifBlank { fallbackArtistName.orEmpty() }
                 val artistId = artistMeta.artistId ?: fallbackArtistId
                 val links = artistMeta.links.ifEmpty {
@@ -280,6 +284,8 @@ object SearchResultsExtractor {
                             thumbnailHref = thumbnail,
                             artistId = artistId,
                             artistLinks = ArtistLinksCodec.encode(links),
+                            albumId = albumMeta?.id,
+                            albumTitle = albumMeta?.title,
                         )
                     )
                 )
@@ -478,6 +484,25 @@ object SearchResultsExtractor {
         )
     }
 
+    /** Read the source album link directly from the search result's own subtitle runs. */
+    private fun extractAlbumMeta(runs: List<JsonElement>): ParsedAlbumMeta? =
+        runs.firstNotNullOfOrNull { run ->
+            val obj = run.safeObject() ?: return@firstNotNullOfOrNull null
+            val text = obj["text"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            val browse = obj["navigationEndpoint"]?.safeObject()
+                ?.get("browseEndpoint")?.safeObject()
+            val id = browse?.get("browseId")?.jsonPrimitive?.contentOrNull
+            val pageType = browse
+                ?.get("browseEndpointContextSupportedConfigs")?.safeObject()
+                ?.get("browseEndpointContextMusicConfig")?.safeObject()
+                ?.get("pageType")?.jsonPrimitive?.contentOrNull
+            if (id.isNullOrBlank() || !(pageType == "MUSIC_PAGE_TYPE_ALBUM" || id.startsWith("MPREb"))) {
+                null
+            } else {
+                ParsedAlbumMeta(id = id, title = text)
+            }
+        }
+
     private fun isMetaNoise(text: String): Boolean =
         durationRegex.matches(text) ||
             text.contains("views", ignoreCase = true) ||
@@ -499,6 +524,11 @@ object SearchResultsExtractor {
         }
 
     private fun runsText(runs: List<JsonElement>?): String = runsTexts(runs).joinToString("")
+
+    private data class ParsedAlbumMeta(
+        val id: String,
+        val title: String,
+    )
 
     private data class ParsedArtistMeta(
         val text: String = "",
